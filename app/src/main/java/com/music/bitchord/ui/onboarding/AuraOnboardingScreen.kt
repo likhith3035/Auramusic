@@ -33,8 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -71,20 +73,21 @@ import com.music.bitchord.audio.rememberArtistSampleController
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.taste.MusicTasteStore
+import com.music.bitchord.data.telemetry.AuraAnalytics
 import com.music.bitchord.ui.components.AuraWaveformBrandMark
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.NothingThemeTokens
 
 private enum class OnboardingStep {
-    WELCOME_AND_VIBE,
+    WELCOME_AND_NAME,
     CONNECT,
 }
 
 /**
- * First-run welcome and onboarding wizard for AuraMusic covering listener name,
- * visual look & startup chime, and YouTube Music sign-in or instant Guest start.
- * Music taste personalization lives exclusively inside Settings.
+ * First-run welcome and onboarding wizard for AuraMusic:
+ * Step 1 greets the listener and captures an optional display/party name.
+ * Step 2 highlights free YouTube Music account unlock perks with instant Guest fallback.
  */
 @Composable
 fun AuraOnboardingScreen(
@@ -96,10 +99,11 @@ fun AuraOnboardingScreen(
     val startupChime by AppSettings.startupChimeEnabled.collectAsStateWithLifecycle()
     val initialNickname by AppSettings.listenerNickname.collectAsStateWithLifecycle()
 
-    var step by remember { mutableStateOf(OnboardingStep.WELCOME_AND_VIBE) }
+    var step by remember { mutableStateOf(OnboardingStep.WELCOME_AND_NAME) }
     var nickname by remember(initialNickname) {
         mutableStateOf(initialNickname.ifBlank { ListenTogether.nickname() })
     }
+    var lastReportedName by remember { mutableStateOf("") }
 
     val focusManager = LocalFocusManager.current
 
@@ -108,18 +112,23 @@ fun AuraOnboardingScreen(
         AppSettings.setListenerNickname(cleaned)
         if (cleaned.isNotBlank()) {
             ListenTogether.setNickname(cleaned)
+            if (cleaned != lastReportedName) {
+                lastReportedName = cleaned
+                AuraAnalytics.trackListenerNamed(cleaned, source = "onboarding")
+            }
         }
     }
 
     fun finishOnboarding(signIn: Boolean) {
         persistProfile()
+        AuraAnalytics.trackOnboardingChoice(if (signIn) "signed_in" else "guest")
         AppSettings.setOnboardingCompleted(true)
         if (signIn) onSignInGoogle() else onSkipSignIn()
     }
 
     BackHandler(enabled = true) {
         if (step == OnboardingStep.CONNECT) {
-            step = OnboardingStep.WELCOME_AND_VIBE
+            step = OnboardingStep.WELCOME_AND_NAME
         } else {
             finishOnboarding(signIn = false)
         }
@@ -210,12 +219,11 @@ fun AuraOnboardingScreen(
                     .fillMaxWidth(),
             ) { currentStep ->
                 when (currentStep) {
-                    OnboardingStep.WELCOME_AND_VIBE -> {
-                        WelcomeVibeStep(
+                    OnboardingStep.WELCOME_AND_NAME -> {
+                        WelcomeNameStep(
                             nickname = nickname,
                             onNicknameChange = { nickname = it.take(40) },
                             nothingOsMode = nothingOsMode,
-                            onNothingOsModeChange = AppSettings::setNothingOsMode,
                             startupChime = startupChime,
                             onStartupChimeChange = AppSettings::setStartupChimeEnabled,
                             onContinue = {
@@ -232,7 +240,7 @@ fun AuraOnboardingScreen(
                             nothingOsMode = nothingOsMode,
                             onSignInGoogle = { finishOnboarding(signIn = true) },
                             onStartListening = { finishOnboarding(signIn = false) },
-                            onBackToLook = { step = OnboardingStep.WELCOME_AND_VIBE },
+                            onBackToName = { step = OnboardingStep.WELCOME_AND_NAME },
                         )
                     }
                 }
@@ -242,11 +250,10 @@ fun AuraOnboardingScreen(
 }
 
 @Composable
-private fun WelcomeVibeStep(
+private fun WelcomeNameStep(
     nickname: String,
     onNicknameChange: (String) -> Unit,
     nothingOsMode: Boolean,
-    onNothingOsModeChange: (Boolean) -> Unit,
     startupChime: Boolean,
     onStartupChimeChange: (Boolean) -> Unit,
     onContinue: () -> Unit,
@@ -263,12 +270,12 @@ private fun WelcomeVibeStep(
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
         AuraWaveformBrandMark(
             width = 148.dp,
             height = 80.dp,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
         Text(
             text = "Welcome to AuraMusic",
             style = MaterialTheme.typography.headlineMedium,
@@ -276,22 +283,22 @@ private fun WelcomeVibeStep(
             color = Color.White,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
-            text = "Lossless streaming, direct YouTube audio links, and synced listening rooms in a fast native player.",
+            text = "Lossless playback, adaptive output clarity, and synced listening rooms in a fast native player.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = 0.72f),
             textAlign = TextAlign.Center,
             lineHeight = 20.sp,
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
 
         OutlinedTextField(
             value = nickname,
             onValueChange = onNicknameChange,
-            label = { Text("Your name (optional)") },
-            placeholder = { Text("Used for personal greetings & parties") },
+            label = { Text("Your nickname (optional)") },
+            placeholder = { Text("Used in greetings, parties & anonymous stats") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onContinue() }),
@@ -308,51 +315,15 @@ private fun WelcomeVibeStep(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Only this nickname is shown in greetings, parties, and anonymous app analytics.",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.52f),
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-        Spacer(Modifier.height(20.dp))
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Choose your interface look",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.9f),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LookOptionCard(
-                    title = "Liquid Glass",
-                    subtitle = "Frosted mesh glow",
-                    selected = !nothingOsMode,
-                    swatchColor = Color(0xFF38BDF8),
-                    accentColor = Color.White,
-                    surfaceColor = Color(0xFF181A24),
-                    onClick = {
-                        haptics.play(Haptic.Select)
-                        onNothingOsModeChange(false)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                LookOptionCard(
-                    title = "Nothing OS",
-                    subtitle = "Pitch black & Red",
-                    selected = nothingOsMode,
-                    swatchColor = NothingThemeTokens.Red,
-                    accentColor = NothingThemeTokens.Red,
-                    surfaceColor = NothingThemeTokens.Surface,
-                    onClick = {
-                        haptics.play(Haptic.Select)
-                        onNothingOsModeChange(true)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
         Surface(
             color = if (nothingOsMode) NothingThemeTokens.Surface else Color(0xFF14151B),
@@ -431,85 +402,29 @@ private fun WelcomeVibeStep(
 }
 
 @Composable
-private fun LookOptionCard(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    swatchColor: Color,
-    accentColor: Color,
-    surfaceColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = surfaceColor,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accentColor else Color.White.copy(alpha = 0.14f),
-        ),
-        modifier = modifier.clickable(onClick = onClick),
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(swatchColor),
-                )
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selected",
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.62f),
-            )
-        }
-    }
-}
-
-@Composable
 private fun StepConnectContent(
     nickname: String,
     nothingOsMode: Boolean,
     onSignInGoogle: () -> Unit,
     onStartListening: () -> Unit,
-    onBackToLook: () -> Unit,
+    onBackToName: () -> Unit,
 ) {
-    val accentColor = if (nothingOsMode) NothingThemeTokens.Red else Color.White
-    val greeting = if (nickname.isNotBlank()) "You are all set, $nickname" else "Your soundstage is ready"
-    val lookLabel = if (nothingOsMode) "Nothing OS look active" else "Liquid Glass look active"
+    val accentColor = if (nothingOsMode) NothingThemeTokens.Red else Color(0xFF38BDF8)
+    val greeting = if (nickname.isNotBlank()) "Unlock AuraMusic, $nickname" else "Unlock your full AuraMusic"
+    val cardColor = if (nothingOsMode) NothingThemeTokens.Surface else Color(0xFF14151B)
+    val borderColor = if (nothingOsMode) NothingThemeTokens.Border else Color.White.copy(alpha = 0.14f)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(58.dp)
                 .clip(CircleShape)
                 .background(accentColor.copy(alpha = 0.16f))
                 .border(1.dp, accentColor.copy(alpha = 0.5f), CircleShape),
@@ -519,11 +434,11 @@ private fun StepConnectContent(
                 imageVector = Icons.Rounded.AutoAwesome,
                 contentDescription = null,
                 tint = accentColor,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             text = greeting,
             style = MaterialTheme.typography.headlineSmall,
@@ -533,20 +448,54 @@ private fun StepConnectContent(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "$lookLabel. Connect your YouTube Music library or start listening right away as a Guest.",
+            text = "Connect YouTube Music for free to sync your universe — or jump straight in as Guest.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = 0.72f),
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "You can pick favorite languages, singers, and music directors anytime inside Settings.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.56f),
-            textAlign = TextAlign.Center,
-        )
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(18.dp))
+
+        Surface(
+            color = cardColor,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SignupPerkRow(
+                    icon = Icons.Rounded.Sync,
+                    tint = Color(0xFF38BDF8),
+                    title = "Cloud Likes & Playlist Sync",
+                    subtitle = "Access saved libraries & history across Android & Desktop",
+                )
+                SignupPerkRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    tint = Color(0xFFA855F7),
+                    title = "Smarter Personalized Home",
+                    subtitle = "Daily discovery & moods tailored to your YouTube profile",
+                )
+                SignupPerkRow(
+                    icon = Icons.Rounded.LibraryMusic,
+                    tint = Color(0xFF10B981),
+                    title = "Auto-Follow Favorite Artists",
+                    subtitle = "Sync chosen singers & music directors cleanly",
+                )
+                SignupPerkRow(
+                    icon = Icons.Rounded.VerifiedUser,
+                    tint = Color(0xFFF59E0B),
+                    title = "More Reliable Stream Links",
+                    subtitle = "Fewer guest blocks during lossless & party sessions",
+                )
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
 
         Button(
             onClick = onSignInGoogle,
@@ -566,34 +515,76 @@ private fun StepConnectContent(
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "Connect YouTube Music",
+                text = "Connect YouTube Music (Free)",
                 fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = onStartListening,
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(1.dp, accentColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
-            Text(
-                text = "Start Listening as Guest",
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
             )
         }
 
         Spacer(Modifier.height(10.dp))
 
-        TextButton(onClick = onBackToLook) {
+        OutlinedButton(
+            onClick = onStartListening,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
             Text(
-                text = "Change interface look",
+                text = "Continue as Guest",
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        TextButton(onClick = onBackToName) {
+            Text(
+                text = "Edit name",
                 color = Color.White.copy(alpha = 0.65f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignupPerkRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.62f),
             )
         }
     }
