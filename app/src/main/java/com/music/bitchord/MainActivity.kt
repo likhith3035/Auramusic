@@ -1100,6 +1100,8 @@ class MainActivity : AppCompatActivity() {
 
                                 AuraIntroLauncher.openWhatsNew.value = false
 
+                                AuraIntroLauncher.openTastePicker.value = true
+
                             },
 
                         )
@@ -1133,12 +1135,14 @@ class MainActivity : AppCompatActivity() {
                         AuraOnboardingScreen(
 
                             onSignInGoogle = {
+                                AppSettings.setLastSeenWhatsNewVersion(AppSettings.CURRENT_WHATS_NEW_VERSION)
                                 showOnboarding = false
                                 AuraIntroLauncher.replayOnboarding.value = false
                                 AuraSignInLauncher.requestedSession.value = WebSessionMode.SIGN_IN
                             },
 
                             onSkipSignIn = {
+                                AppSettings.setLastSeenWhatsNewVersion(AppSettings.CURRENT_WHATS_NEW_VERSION)
                                 showOnboarding = false
                                 AuraIntroLauncher.replayOnboarding.value = false
                             },

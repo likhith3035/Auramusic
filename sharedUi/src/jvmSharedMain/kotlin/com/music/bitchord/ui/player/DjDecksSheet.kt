@@ -1,12 +1,11 @@
 package com.music.bitchord.ui.player
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -15,19 +14,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DiscFull
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -35,14 +34,19 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -72,13 +76,13 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.ui.components.thumbnailBorder
-import com.music.bitchord.ui.utils.containSheetGestures
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.NothingCard
 import com.music.bitchord.ui.theme.NothingHardwareFader
 import com.music.bitchord.ui.theme.NothingPill
 import com.music.bitchord.ui.theme.NothingThemeTokens
+import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlinx.coroutines.Job
@@ -97,10 +101,24 @@ enum class DjDeckTarget {
     DECK_B,
 }
 
+private enum class DjPerformanceTab(val label: String) {
+    MAIN("MAIN"),
+    EQ("EQ & FILTER"),
+    LOOPS("LOOPS & CUES"),
+    TEMPO("TEMPO / PRO"),
+}
+
+private val DeckAAccent = Color(0xFF00E5FF)
+private val DeckBAccent = Color(0xFFFF3B5C)
+
 /**
- * Fullscreen modal displaying the Pro Dual-Deck DJ Console in AuraMusic.
- * Built with the authentic Nothing OS Design System: pitch black surfaces, stark white typography,
- * subtle slate borders, and Nothing Red accents.
+ * Fullscreen modal displaying the redesigned Pro Dual-Deck DJ Console in AuraMusic.
+ *
+ * Designed for clarity on both phones and tablets:
+ * - Color-coded identity: Deck A in Electric Cyan and Deck B in Coral Red.
+ * - Uncluttered 3-zone layout: synced Beat/Phase header strip, spacious deck transport
+ *   cards with vinyl progress rings, and a central Mixer + Tabbed Performance Drawer
+ *   (`MAIN`, `EQ & FILTER`, `LOOPS & CUES`, `TEMPO / PRO`).
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
@@ -115,15 +133,16 @@ fun DjDecksSheet(
     val haptics = rememberHaptics()
     var showTrackPicker by remember { mutableStateOf(false) }
     var pickerTargetDeck by remember { mutableStateOf(DjDeckTarget.DECK_B) }
+    var activeTab by remember { mutableStateOf(DjPerformanceTab.MAIN) }
 
     LaunchedEffect(visible) {
         if (visible) {
             DjBridge.current.startDjMode()
             haptics.play(Haptic.Select)
+            com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("dj_console")
         }
     }
 
-    val isDjActive by DjSessionState.isDjActive.collectAsStateWithLifecycle()
     val crossfader by DjSessionState.crossfader.collectAsStateWithLifecycle()
     val crossfaderCurve by DjSessionState.crossfaderCurve.collectAsStateWithLifecycle()
     val deckASong by DjSessionState.deckASong.collectAsStateWithLifecycle()
@@ -168,6 +187,17 @@ fun DjDecksSheet(
     val pflB by DjSessionState.pflB.collectAsStateWithLifecycle()
     val candidateQueue by DjSessionState.candidateQueue.collectAsStateWithLifecycle()
 
+    val effectiveFader = if (isHamsterMode) 1.0f - crossfader else crossfader
+    val (crossGainA, crossGainB) = when (crossfaderCurve) {
+        CrossfaderCurve.SMOOTH -> {
+            val angle = effectiveFader * (PI / 2.0).toFloat()
+            cos(angle) to sin(angle)
+        }
+        CrossfaderCurve.CUT -> {
+            (if (effectiveFader >= 0.95f) 0f else 1f) to (if (effectiveFader <= 0.05f) 0f else 1f)
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -179,34 +209,45 @@ fun DjDecksSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Header Bar
+            // 1. Clean Top Header Bar
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
-                            .background(if (deckAPlaying || deckBPlaying) NothingThemeTokens.Red else NothingThemeTokens.DimDot),
+                            .background(
+                                when {
+                                    deckAPlaying && deckBPlaying -> Color(0xFF10B981)
+                                    deckAPlaying -> DeckAAccent
+                                    deckBPlaying -> DeckBAccent
+                                    else -> NothingThemeTokens.DimDot
+                                },
+                            ),
                     )
-                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "DUAL-DECK ENGINE",
+                        text = "AURA DJ CONSOLE",
                         color = NothingThemeTokens.White,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp,
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     NothingPill(
                         text = "QUEUE (${candidateQueue.size})",
                         onClick = {
@@ -226,326 +267,205 @@ fun DjDecksSheet(
                 }
             }
 
+            // 2. Synced Color-Coded Phase & Beat Strip
+            SyncedPhaseStrip(
+                deckAPosMs = deckAPos,
+                deckAPlaying = deckAPlaying,
+                deckABpm = (deckABpm * deckASpeed).roundToInt(),
+                deckBPosMs = deckBPos,
+                deckBPlaying = deckBPlaying,
+                deckBBpm = (deckBBpm * deckBSpeed).roundToInt(),
+                isBeatSynced = isBeatSynced,
+                onSync = {
+                    haptics.play(Haptic.Select)
+                    DjBridge.current.syncDeckB()
+                },
+            )
+
+            // 3. Responsive Workspace (Decks + Mixer & Tabbed Performance Rack)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val isWide = maxWidth >= 620.dp
+                val isWide = maxWidth >= 680.dp
+
+                val deckACard: @Composable (Modifier) -> Unit = { cardModifier ->
+                    CompactProDeckCard(
+                        deckLabel = "DECK A",
+                        accentColor = DeckAAccent,
+                        song = deckASong,
+                        isPlaying = deckAPlaying,
+                        isBraking = isBrakingA,
+                        liveGain = crossGainA,
+                        positionMs = deckAPos,
+                        durationMs = deckADur,
+                        bpm = (deckABpm * deckASpeed).roundToInt(),
+                        musicalKey = deckAKey,
+                        loopBeats = deckALoopBeats,
+                        hotCues = deckAHotCues,
+                        isPflActive = pflA,
+                        isDeckA = true,
+                        onPlayPause = { DjBridge.current.toggleDeckAPlayPause() },
+                        onCue = {
+                            haptics.play(Haptic.Select)
+                            DjBridge.current.cueDeckA()
+                        },
+                        onSeek = { DjBridge.current.seekDeckA(it) },
+                        onScrub = { DjBridge.current.scrubDeckA(it) },
+                        onChangeSong = {
+                            pickerTargetDeck = DjDeckTarget.DECK_A
+                            showTrackPicker = true
+                        },
+                        modifier = cardModifier,
+                    )
+                }
+
+                val deckBCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                    CompactProDeckCard(
+                        deckLabel = "DECK B",
+                        accentColor = DeckBAccent,
+                        song = deckBSong,
+                        isPlaying = deckBPlaying,
+                        isBraking = isBrakingB,
+                        liveGain = crossGainB,
+                        positionMs = deckBPos,
+                        durationMs = deckBDur,
+                        bpm = (deckBBpm * deckBSpeed).roundToInt(),
+                        musicalKey = deckBKey,
+                        loopBeats = deckBLoopBeats,
+                        hotCues = deckBHotCues,
+                        isPflActive = pflB,
+                        isDeckA = false,
+                        onPlayPause = { DjBridge.current.toggleDeckBPlayPause() },
+                        onCue = {
+                            haptics.play(Haptic.Select)
+                            DjBridge.current.cueDeckB()
+                        },
+                        onSeek = { DjBridge.current.seekDeckB(it) },
+                        onScrub = { DjBridge.current.scrubDeckB(it) },
+                        onChangeSong = {
+                            pickerTargetDeck = DjDeckTarget.DECK_B
+                            showTrackPicker = true
+                        },
+                        modifier = cardModifier,
+                    )
+                }
+
+                val mixerRack: @Composable (Modifier) -> Unit = { rackModifier ->
+                    ProMixerAndPerformanceRack(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        crossfader = crossfader,
+                        curve = crossfaderCurve,
+                        gainA = crossGainA,
+                        gainB = crossGainB,
+                        deckAVolume = deckAVolume,
+                        deckBVolume = deckBVolume,
+                        deckAFilter = deckAFilter,
+                        deckBFilter = deckBFilter,
+                        lowKillA = lowKillA,
+                        midKillA = midKillA,
+                        hiKillA = hiKillA,
+                        lowKillB = lowKillB,
+                        midKillB = midKillB,
+                        hiKillB = hiKillB,
+                        deckALoopBeats = deckALoopBeats,
+                        deckBLoopBeats = deckBLoopBeats,
+                        deckAHotCues = deckAHotCues,
+                        deckBHotCues = deckBHotCues,
+                        deckASpeed = deckASpeed,
+                        deckBSpeed = deckBSpeed,
+                        deckAPitchPercent = deckAPitchPercent,
+                        deckBPitchPercent = deckBPitchPercent,
+                        deckABpm = deckABpm,
+                        deckBBpm = deckBBpm,
+                        keyLockA = keyLockA,
+                        keyLockB = keyLockB,
+                        deckAPlaying = deckAPlaying,
+                        deckBPlaying = deckBPlaying,
+                        isBrakingA = isBrakingA,
+                        isBrakingB = isBrakingB,
+                        pflA = pflA,
+                        pflB = pflB,
+                        isSplitCueEnabled = isSplitCueEnabled,
+                        isHamsterMode = isHamsterMode,
+                        isAutoDropping = isAutoDropping,
+                        onCrossfaderChange = { DjBridge.current.setCrossfader(it) },
+                        onCurveToggle = {
+                            val next = if (crossfaderCurve == CrossfaderCurve.SMOOTH) {
+                                CrossfaderCurve.CUT
+                            } else {
+                                CrossfaderCurve.SMOOTH
+                            }
+                            DjBridge.current.setCrossfaderCurve(next)
+                        },
+                        onAutoDrop = {
+                            haptics.play(Haptic.Select)
+                            DjBridge.current.autoDrop()
+                        },
+                        onSwapDecks = {
+                            haptics.play(Haptic.Select)
+                            DjBridge.current.swapDecks()
+                        },
+                        onCommit = {
+                            haptics.play(Haptic.Select)
+                            DjBridge.current.commitTransition()
+                        },
+                        onDeckAVolumeChange = { DjBridge.current.setDeckAVolume(it) },
+                        onDeckBVolumeChange = { DjBridge.current.setDeckBVolume(it) },
+                        onDeckAFilterChange = { DjBridge.current.setDeckAFilter(it) },
+                        onDeckBFilterChange = { DjBridge.current.setDeckBFilter(it) },
+                        onToggleLowKillA = { DjBridge.current.toggleLowKillA() },
+                        onToggleMidKillA = { DjBridge.current.toggleMidKillA() },
+                        onToggleHiKillA = { DjBridge.current.toggleHiKillA() },
+                        onToggleLowKillB = { DjBridge.current.toggleLowKillB() },
+                        onToggleMidKillB = { DjBridge.current.toggleMidKillB() },
+                        onToggleHiKillB = { DjBridge.current.toggleHiKillB() },
+                        onToggleLoopA = { DjBridge.current.toggleDeckALoop(it) },
+                        onToggleLoopB = { DjBridge.current.toggleDeckBLoop(it) },
+                        onBeatJumpA = { DjBridge.current.beatJumpA(it) },
+                        onBeatJumpB = { DjBridge.current.beatJumpB(it) },
+                        onTriggerHotCueA = { DjBridge.current.triggerHotCueA(it) },
+                        onClearHotCueA = { DjBridge.current.clearHotCueA(it) },
+                        onTriggerHotCueB = { DjBridge.current.triggerHotCueB(it) },
+                        onClearHotCueB = { DjBridge.current.clearHotCueB(it) },
+                        onPitchAChange = { DjBridge.current.setDeckAPitchPercent(it) },
+                        onPitchBChange = { DjBridge.current.setDeckBPitchPercent(it) },
+                        onNudgeA = { DjBridge.current.nudgePitchA(it) },
+                        onNudgeB = { DjBridge.current.nudgePitchB(it) },
+                        onToggleKeyLockA = { DjBridge.current.toggleKeyLockA() },
+                        onToggleKeyLockB = { DjBridge.current.toggleKeyLockB() },
+                        onBrakeA = { DjBridge.current.triggerBrakeA() },
+                        onBrakeB = { DjBridge.current.triggerBrakeB() },
+                        onTogglePflA = { DjBridge.current.togglePflA() },
+                        onTogglePflB = { DjBridge.current.togglePflB() },
+                        onToggleSplitCue = { DjBridge.current.toggleSplitCue() },
+                        onToggleHamster = { DjBridge.current.toggleHamsterMode() },
+                        modifier = rackModifier,
+                    )
+                }
 
                 if (isWide) {
-                    // Landscape / Tablet layout: Deck A on left, Mixer center, Deck B on right
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DeckCard(
-                            deckName = "DECK A",
-                            song = deckASong,
-                            isPlaying = deckAPlaying,
-                            isBraking = isBrakingA,
-                            positionMs = deckAPos,
-                            durationMs = deckADur,
-                            bpm = deckABpm,
-                            musicalKey = deckAKey,
-                            speed = deckASpeed,
-                            pitchPercent = deckAPitchPercent,
-                            volume = deckAVolume,
-                            keyLocked = keyLockA,
-                            filterAmount = deckAFilter,
-                            loopBeats = deckALoopBeats,
-                            hotCues = deckAHotCues,
-                            lowKill = lowKillA,
-                            midKill = midKillA,
-                            hiKill = hiKillA,
-                            isPflActive = pflA,
-                            onPlayPause = { DjBridge.current.toggleDeckAPlayPause() },
-                            onCue = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.cueDeckA()
-                            },
-                            onBrake = {
-                                haptics.play(Haptic.Tick)
-                                DjBridge.current.triggerBrakeA()
-                            },
-                            onToggleLowKill = { DjBridge.current.toggleLowKillA() },
-                            onToggleMidKill = { DjBridge.current.toggleMidKillA() },
-                            onToggleHiKill = { DjBridge.current.toggleHiKillA() },
-                            onTogglePfl = { DjBridge.current.togglePflA() },
-                            onVolumeChange = { DjBridge.current.setDeckAVolume(it) },
-                            onPitchPercentChange = { DjBridge.current.setDeckAPitchPercent(it) },
-                            onToggleKeyLock = { DjBridge.current.toggleKeyLockA() },
-                            onSpeedChange = { DjBridge.current.setDeckASpeed(it) },
-                            onPitchNudge = { pos -> DjBridge.current.nudgePitchA(pos) },
-                            onFilterChange = { DjBridge.current.setDeckAFilter(it) },
-                            onToggleLoop = { DjBridge.current.toggleDeckALoop(it) },
-                            onTriggerHotCue = { DjBridge.current.triggerHotCueA(it) },
-                            onClearHotCue = { DjBridge.current.clearHotCueA(it) },
-                            onScrub = { DjBridge.current.scrubDeckA(it) },
-                            onSeek = { DjBridge.current.seekDeckA(it) },
-                            onBeatJump = { DjBridge.current.beatJumpA(it) },
-                            onChangeSong = {
-                                pickerTargetDeck = DjDeckTarget.DECK_A
-                                showTrackPicker = true
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-
-                        MixerConsole(
-                            crossfader = crossfader,
-                            curve = crossfaderCurve,
-                            isBeatSynced = isBeatSynced,
-                            isAutoDropping = isAutoDropping,
-                            isHamsterMode = isHamsterMode,
-                            isSplitCueEnabled = isSplitCueEnabled,
-                            deckAPosMs = deckAPos,
-                            deckADurationMs = deckADur,
-                            deckAPlaying = deckAPlaying,
-                            deckABpm = deckABpm,
-                            deckBPosMs = deckBPos,
-                            deckBDurationMs = deckBDur,
-                            deckBPlaying = deckBPlaying,
-                            deckBBpm = deckBBpm,
-                            onCrossfaderChange = { fraction ->
-                                DjBridge.current.setCrossfader(fraction)
-                            },
-                            onCurveToggle = {
-                                val next = if (crossfaderCurve == CrossfaderCurve.SMOOTH) CrossfaderCurve.CUT else CrossfaderCurve.SMOOTH
-                                DjBridge.current.setCrossfaderCurve(next)
-                            },
-                            onHamsterToggle = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.toggleHamsterMode()
-                            },
-                            onSplitCueToggle = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.toggleSplitCue()
-                            },
-                            onSync = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.syncDeckB()
-                            },
-                            onAutoDrop = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.autoDrop()
-                            },
-                            onCommit = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.commitTransition()
-                            },
-                            onSwapDecks = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.swapDecks()
-                            },
-                            modifier = Modifier.width(230.dp).fillMaxHeight(),
-                        )
-
-                        DeckCard(
-                            deckName = "DECK B",
-                            song = deckBSong,
-                            isPlaying = deckBPlaying,
-                            isBraking = isBrakingB,
-                            positionMs = deckBPos,
-                            durationMs = deckBDur,
-                            bpm = deckBBpm,
-                            musicalKey = deckBKey,
-                            speed = deckBSpeed,
-                            pitchPercent = deckBPitchPercent,
-                            volume = deckBVolume,
-                            keyLocked = keyLockB,
-                            filterAmount = deckBFilter,
-                            loopBeats = deckBLoopBeats,
-                            hotCues = deckBHotCues,
-                            lowKill = lowKillB,
-                            midKill = midKillB,
-                            hiKill = hiKillB,
-                            isPflActive = pflB,
-                            onPlayPause = { DjBridge.current.toggleDeckBPlayPause() },
-                            onCue = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.cueDeckB()
-                            },
-                            onBrake = {
-                                haptics.play(Haptic.Tick)
-                                DjBridge.current.triggerBrakeB()
-                            },
-                            onToggleLowKill = { DjBridge.current.toggleLowKillB() },
-                            onToggleMidKill = { DjBridge.current.toggleMidKillB() },
-                            onToggleHiKill = { DjBridge.current.toggleHiKillB() },
-                            onTogglePfl = { DjBridge.current.togglePflB() },
-                            onVolumeChange = { DjBridge.current.setDeckBVolume(it) },
-                            onPitchPercentChange = { DjBridge.current.setDeckBPitchPercent(it) },
-                            onToggleKeyLock = { DjBridge.current.toggleKeyLockB() },
-                            onSpeedChange = { DjBridge.current.setDeckBSpeed(it) },
-                            onPitchNudge = { pos -> DjBridge.current.nudgePitchB(pos) },
-                            onFilterChange = { DjBridge.current.setDeckBFilter(it) },
-                            onToggleLoop = { DjBridge.current.toggleDeckBLoop(it) },
-                            onTriggerHotCue = { DjBridge.current.triggerHotCueB(it) },
-                            onClearHotCue = { DjBridge.current.clearHotCueB(it) },
-                            onScrub = { DjBridge.current.scrubDeckB(it) },
-                            onSeek = { DjBridge.current.seekDeckB(it) },
-                            onBeatJump = { DjBridge.current.beatJumpB(it) },
-                            onChangeSong = {
-                                pickerTargetDeck = DjDeckTarget.DECK_B
-                                showTrackPicker = true
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                } else {
-                    // Portrait Phone layout: Deck A (top), Mixer (middle), Deck B (bottom)
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        DeckCard(
-                            deckName = "DECK A",
-                            song = deckASong,
-                            isPlaying = deckAPlaying,
-                            isBraking = isBrakingA,
-                            positionMs = deckAPos,
-                            durationMs = deckADur,
-                            bpm = deckABpm,
-                            musicalKey = deckAKey,
-                            speed = deckASpeed,
-                            pitchPercent = deckAPitchPercent,
-                            volume = deckAVolume,
-                            keyLocked = keyLockA,
-                            filterAmount = deckAFilter,
-                            loopBeats = deckALoopBeats,
-                            hotCues = deckAHotCues,
-                            lowKill = lowKillA,
-                            midKill = midKillA,
-                            hiKill = hiKillA,
-                            isPflActive = pflA,
-                            onPlayPause = { DjBridge.current.toggleDeckAPlayPause() },
-                            onCue = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.cueDeckA()
-                            },
-                            onBrake = {
-                                haptics.play(Haptic.Tick)
-                                DjBridge.current.triggerBrakeA()
-                            },
-                            onToggleLowKill = { DjBridge.current.toggleLowKillA() },
-                            onToggleMidKill = { DjBridge.current.toggleMidKillA() },
-                            onToggleHiKill = { DjBridge.current.toggleHiKillA() },
-                            onTogglePfl = { DjBridge.current.togglePflA() },
-                            onVolumeChange = { DjBridge.current.setDeckAVolume(it) },
-                            onPitchPercentChange = { DjBridge.current.setDeckAPitchPercent(it) },
-                            onToggleKeyLock = { DjBridge.current.toggleKeyLockA() },
-                            onSpeedChange = { DjBridge.current.setDeckASpeed(it) },
-                            onPitchNudge = { pos -> DjBridge.current.nudgePitchA(pos) },
-                            onFilterChange = { DjBridge.current.setDeckAFilter(it) },
-                            onToggleLoop = { DjBridge.current.toggleDeckALoop(it) },
-                            onTriggerHotCue = { DjBridge.current.triggerHotCueA(it) },
-                            onClearHotCue = { DjBridge.current.clearHotCueA(it) },
-                            onScrub = { DjBridge.current.scrubDeckA(it) },
-                            onSeek = { DjBridge.current.seekDeckA(it) },
-                            onBeatJump = { DjBridge.current.beatJumpA(it) },
-                            onChangeSong = {
-                                pickerTargetDeck = DjDeckTarget.DECK_A
-                                showTrackPicker = true
-                            },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-
-                        MixerConsole(
-                            crossfader = crossfader,
-                            curve = crossfaderCurve,
-                            isBeatSynced = isBeatSynced,
-                            isAutoDropping = isAutoDropping,
-                            isHamsterMode = isHamsterMode,
-                            isSplitCueEnabled = isSplitCueEnabled,
-                            deckAPosMs = deckAPos,
-                            deckADurationMs = deckADur,
-                            deckAPlaying = deckAPlaying,
-                            deckABpm = deckABpm,
-                            deckBPosMs = deckBPos,
-                            deckBDurationMs = deckBDur,
-                            deckBPlaying = deckBPlaying,
-                            deckBBpm = deckBBpm,
-                            onCrossfaderChange = { fraction ->
-                                DjBridge.current.setCrossfader(fraction)
-                            },
-                            onCurveToggle = {
-                                val next = if (crossfaderCurve == CrossfaderCurve.SMOOTH) CrossfaderCurve.CUT else CrossfaderCurve.SMOOTH
-                                DjBridge.current.setCrossfaderCurve(next)
-                            },
-                            onHamsterToggle = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.toggleHamsterMode()
-                            },
-                            onSplitCueToggle = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.toggleSplitCue()
-                            },
-                            onSync = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.syncDeckB()
-                            },
-                            onAutoDrop = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.autoDrop()
-                            },
-                            onCommit = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.commitTransition()
-                            },
-                            onSwapDecks = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.swapDecks()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        DeckCard(
-                            deckName = "DECK B",
-                            song = deckBSong,
-                            isPlaying = deckBPlaying,
-                            isBraking = isBrakingB,
-                            positionMs = deckBPos,
-                            durationMs = deckBDur,
-                            bpm = deckBBpm,
-                            musicalKey = deckBKey,
-                            speed = deckBSpeed,
-                            pitchPercent = deckBPitchPercent,
-                            volume = deckBVolume,
-                            keyLocked = keyLockB,
-                            filterAmount = deckBFilter,
-                            loopBeats = deckBLoopBeats,
-                            hotCues = deckBHotCues,
-                            lowKill = lowKillB,
-                            midKill = midKillB,
-                            hiKill = hiKillB,
-                            isPflActive = pflB,
-                            onPlayPause = { DjBridge.current.toggleDeckBPlayPause() },
-                            onCue = {
-                                haptics.play(Haptic.Select)
-                                DjBridge.current.cueDeckB()
-                            },
-                            onBrake = {
-                                haptics.play(Haptic.Tick)
-                                DjBridge.current.triggerBrakeB()
-                            },
-                            onToggleLowKill = { DjBridge.current.toggleLowKillB() },
-                            onToggleMidKill = { DjBridge.current.toggleMidKillB() },
-                            onToggleHiKill = { DjBridge.current.toggleHiKillB() },
-                            onTogglePfl = { DjBridge.current.togglePflB() },
-                            onVolumeChange = { DjBridge.current.setDeckBVolume(it) },
-                            onPitchPercentChange = { DjBridge.current.setDeckBPitchPercent(it) },
-                            onToggleKeyLock = { DjBridge.current.toggleKeyLockB() },
-                            onSpeedChange = { DjBridge.current.setDeckBSpeed(it) },
-                            onPitchNudge = { pos -> DjBridge.current.nudgePitchB(pos) },
-                            onFilterChange = { DjBridge.current.setDeckBFilter(it) },
-                            onToggleLoop = { DjBridge.current.toggleDeckBLoop(it) },
-                            onTriggerHotCue = { DjBridge.current.triggerHotCueB(it) },
-                            onClearHotCue = { DjBridge.current.clearHotCueB(it) },
-                            onScrub = { DjBridge.current.scrubDeckB(it) },
-                            onSeek = { DjBridge.current.seekDeckB(it) },
-                            onBeatJump = { DjBridge.current.beatJumpB(it) },
-                            onChangeSong = {
-                                pickerTargetDeck = DjDeckTarget.DECK_B
-                                showTrackPicker = true
-                            },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
+                        Row(
+                            modifier = Modifier.weight(0.9f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            deckACard(Modifier.weight(1f).fillMaxHeight())
+                            deckBCard(Modifier.weight(1f).fillMaxHeight())
+                        }
+                        mixerRack(Modifier.weight(1.1f).fillMaxWidth())
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        deckACard(Modifier.fillMaxWidth())
+                        deckBCard(Modifier.fillMaxWidth())
+                        mixerRack(Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -579,499 +499,388 @@ fun DjDecksSheet(
 }
 
 /**
- * Deck console card styled in Nothing OS hardware language:
- * Matte obsidian squircle surface, clean typography, tactile platter,
- * and minimal status pills.
+ * Dual-lane color-coded beat grid at the top of the console with a single SYNC control.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeckCard(
-    deckName: String,
+private fun SyncedPhaseStrip(
+    deckAPosMs: Long,
+    deckAPlaying: Boolean,
+    deckABpm: Int,
+    deckBPosMs: Long,
+    deckBPlaying: Boolean,
+    deckBBpm: Int,
+    isBeatSynced: Boolean,
+    onSync: () -> Unit,
+) {
+    val bpmA = deckABpm.coerceAtLeast(60)
+    val bpmB = deckBBpm.coerceAtLeast(60)
+    val beatMsA = 60_000f / bpmA
+    val beatMsB = 60_000f / bpmB
+    val phaseA = (deckAPosMs % beatMsA.toLong()) / beatMsA
+    val phaseB = (deckBPosMs % beatMsB.toLong()) / beatMsB
+    val phaseDiff = ((phaseB - phaseA + 1.5f) % 1.0f) - 0.5f
+    val isInPhase = abs(phaseDiff) < 0.08f && deckAPlaying && deckBPlaying
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(NothingThemeTokens.Surface)
+            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Deck A BPM badge
+        Column(horizontalAlignment = Alignment.Start) {
+            Text(
+                text = "A · $bpmA",
+                color = DeckAAccent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+            )
+            Text(
+                text = if (isInPhase) "IN PHASE" else if (deckAPlaying && deckBPlaying) {
+                    val d = (phaseDiff * beatMsB).roundToInt()
+                    if (d > 0) "+${d}ms" else "${d}ms"
+                } else {
+                    "BPM"
+                },
+                color = if (isInPhase) Color(0xFF10B981) else NothingThemeTokens.MutedText,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+
+        // Dual Beat Marker Canvas
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(NothingThemeTokens.Black)
+                .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp)),
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val midY = h / 2f
+                val centerX = w / 2f
+                val beatDistPx = 34f
+
+                val offsetA = (deckAPosMs.toFloat() / beatMsA) * beatDistPx
+                val startBeatA = ((offsetA - centerX) / beatDistPx).toInt() - 1
+                val endBeatA = ((offsetA + centerX) / beatDistPx).toInt() + 1
+                for (b in startBeatA..endBeatA) {
+                    val x = centerX + (b * beatDistPx - offsetA)
+                    if (x in 0f..w) {
+                        val down = b % 4 == 0
+                        drawLine(
+                            color = if (down) DeckAAccent else DeckAAccent.copy(alpha = 0.45f),
+                            start = Offset(x, midY - 2f),
+                            end = Offset(x, midY - (if (down) 10f else 6f)),
+                            strokeWidth = if (down) 2.4f else 1.4f,
+                        )
+                    }
+                }
+
+                drawLine(
+                    color = NothingThemeTokens.BorderSubtle,
+                    start = Offset(0f, midY),
+                    end = Offset(w, midY),
+                    strokeWidth = 1f,
+                )
+
+                val offsetB = (deckBPosMs.toFloat() / beatMsB) * beatDistPx
+                val startBeatB = ((offsetB - centerX) / beatDistPx).toInt() - 1
+                val endBeatB = ((offsetB + centerX) / beatDistPx).toInt() + 1
+                for (b in startBeatB..endBeatB) {
+                    val x = centerX + (b * beatDistPx - offsetB)
+                    if (x in 0f..w) {
+                        val down = b % 4 == 0
+                        drawLine(
+                            color = if (down) DeckBAccent else DeckBAccent.copy(alpha = 0.45f),
+                            start = Offset(x, midY + 2f),
+                            end = Offset(x, midY + (if (down) 10f else 6f)),
+                            strokeWidth = if (down) 2.4f else 1.4f,
+                        )
+                    }
+                }
+
+                drawLine(
+                    color = NothingThemeTokens.White,
+                    start = Offset(centerX, 0f),
+                    end = Offset(centerX, h),
+                    strokeWidth = 2f,
+                )
+            }
+        }
+
+        // Deck B BPM + SYNC button
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "B · $bpmB",
+                color = DeckBAccent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+            )
+            Text(
+                text = "BPM",
+                color = NothingThemeTokens.MutedText,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (isBeatSynced) Color(0xFF10B981).copy(alpha = 0.22f) else NothingThemeTokens.SurfaceElevated)
+                .border(
+                    width = 1.dp,
+                    color = if (isBeatSynced) Color(0xFF10B981) else NothingThemeTokens.Border,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                .clickable(onClick = onSync)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "SYNC",
+                color = if (isBeatSynced) Color(0xFF10B981) else NothingThemeTokens.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
+            )
+        }
+    }
+}
+
+/**
+ * Clean, uncluttered Deck Card focused purely on track identity, spinning platter scrubbing,
+ * timeline seeking, and large Play/Cue transport controls.
+ */
+@Composable
+private fun CompactProDeckCard(
+    deckLabel: String,
+    accentColor: Color,
     song: Song?,
     isPlaying: Boolean,
     isBraking: Boolean,
+    liveGain: Float,
     positionMs: Long,
     durationMs: Long,
     bpm: Int,
     musicalKey: String,
-    speed: Float,
-    pitchPercent: Float,
-    volume: Float,
-    keyLocked: Boolean,
-    filterAmount: Float,
     loopBeats: Int?,
     hotCues: List<Long?>,
-    lowKill: Boolean,
-    midKill: Boolean,
-    hiKill: Boolean,
     isPflActive: Boolean,
+    isDeckA: Boolean,
     onPlayPause: () -> Unit,
     onCue: () -> Unit,
-    onBrake: () -> Unit,
-    onToggleLowKill: () -> Unit,
-    onToggleMidKill: () -> Unit,
-    onToggleHiKill: () -> Unit,
-    onTogglePfl: () -> Unit,
-    onVolumeChange: (Float) -> Unit,
-    onPitchPercentChange: (Float) -> Unit,
-    onToggleKeyLock: () -> Unit,
-    onSpeedChange: (Float) -> Unit,
-    onPitchNudge: (Boolean) -> Unit,
-    onFilterChange: (Float) -> Unit,
-    onToggleLoop: (Int) -> Unit,
-    onTriggerHotCue: (Int) -> Unit,
-    onClearHotCue: (Int) -> Unit,
-    onScrub: (Long) -> Unit,
     onSeek: (Long) -> Unit,
-    onBeatJump: (Int) -> Unit,
-    onChangeSong: (() -> Unit)?,
+    onScrub: (Long) -> Unit,
+    onChangeSong: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = rememberHaptics()
+    val glowAlpha = (0.04f + liveGain * 0.14f).coerceIn(0.04f, 0.20f)
+    val borderColor = if (liveGain > 0.25f || isPlaying) {
+        accentColor.copy(alpha = 0.45f)
+    } else {
+        NothingThemeTokens.BorderSubtle
+    }
+    val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
-    NothingCard(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        backgroundColor = NothingThemeTokens.Surface,
-        borderColor = NothingThemeTokens.BorderSubtle,
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = glowAlpha),
+                        NothingThemeTokens.Surface,
+                        NothingThemeTokens.Surface,
+                    ),
+                ),
+            )
+            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // Deck Header
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Top Header Row: Deck badge + BPM/Key + Active badges + Load Track pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // Deck Name Pill with Red LED indicator
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(NothingThemeTokens.SurfaceElevated)
-                            .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(50))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(NothingThemeTokens.Red),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = deckName,
-                            color = NothingThemeTokens.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                        )
-                    }
-
-                    // BPM Pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(NothingThemeTokens.SurfaceElevated)
-                            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = "$bpm BPM",
-                            color = NothingThemeTokens.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-
-                    // Key Pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(NothingThemeTokens.SurfaceElevated)
-                            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = musicalKey,
-                            color = NothingThemeTokens.MutedText,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-
-                    // PFL Headphone Cue Pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isPflActive) NothingThemeTokens.Red.copy(alpha = 0.22f) else NothingThemeTokens.SurfaceElevated)
-                            .border(1.dp, if (isPflActive) NothingThemeTokens.Red else NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                            .clickable {
-                                haptics.play(Haptic.Select)
-                                onTogglePfl()
-                            }
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isPflActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(NothingThemeTokens.Red),
-                                )
-                                Spacer(Modifier.width(3.dp))
-                            }
-                            Text(
-                                text = "PFL",
-                                color = if (isPflActive) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                            )
-                        }
-                    }
-                }
-
-                if (onChangeSong != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(NothingThemeTokens.White)
-                            .clickable {
-                                haptics.play(Haptic.Select)
-                                onChangeSong()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Change Track",
-                                tint = NothingThemeTokens.Black,
-                                modifier = Modifier.size(11.dp),
-                            )
-                            Text(
-                                text = "CHANGE",
-                                color = NothingThemeTokens.Black,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Interactive Turntable & Track Info
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Turntable Platter
-                val isDeckA = deckName.contains("A")
-                NothingTurntable(
-                    thumbnailUrl = song?.thumbnailUrl,
-                    isPlaying = isPlaying,
-                    isDeckA = isDeckA,
-                    onScrub = onScrub,
-                    modifier = Modifier.size(72.dp),
-                )
-
-                Spacer(Modifier.width(10.dp))
-
-                // Track Details & Elapsed Time
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(accentColor.copy(alpha = 0.16f))
+                            .border(1.dp, accentColor.copy(alpha = 0.65f), RoundedCornerShape(50))
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = deckLabel,
+                            color = accentColor,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.6.sp,
+                        )
+                    }
+
                     Text(
-                        text = song?.title ?: "No track loaded",
-                        color = NothingThemeTokens.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = song?.artist ?: "Deck standby",
+                        text = "$bpm BPM · $musicalKey",
                         color = NothingThemeTokens.MutedText,
                         fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
                     )
-                    Spacer(Modifier.height(4.dp))
 
-                    // Sleek Modern Monospace Time Readout
-                    val posSec = (positionMs / 1000L).coerceAtLeast(0L)
-                    val posText = formatDeckTime(posSec)
-                    val remSec = (durationMs - positionMs).coerceAtLeast(0L) / 1000L
-                    val remText = formatDeckTime(remSec, negative = true)
+                    if (loopBeats != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(accentColor.copy(alpha = 0.18f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "${loopBeats}B LOOP",
+                                color = accentColor,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
 
+                    if (isPflActive) {
+                        Icon(
+                            imageVector = Icons.Rounded.Headphones,
+                            contentDescription = "Headphone Cue Active",
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(NothingThemeTokens.White)
+                        .clickable(onClick = onChangeSong)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            text = posText,
-                            color = NothingThemeTokens.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Change Song",
+                            tint = NothingThemeTokens.Black,
+                            modifier = Modifier.size(12.dp),
                         )
                         Text(
-                            text = "/",
-                            color = NothingThemeTokens.MutedText.copy(alpha = 0.40f),
+                            text = if (song == null) "LOAD" else "CHANGE",
+                            color = NothingThemeTokens.Black,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp,
+                        )
+                    }
+                }
+            }
+
+            // Middle Row: Vinyl Platter (with progress ring) + Track Info & Scrubber + Hero Transport
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NothingTurntable(
+                    thumbnailUrl = song?.thumbnailUrl,
+                    isPlaying = isPlaying,
+                    isDeckA = isDeckA,
+                    accentColor = accentColor,
+                    progress = progress,
+                    onScrub = onScrub,
+                    modifier = Modifier.size(74.dp),
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = song?.title ?: "Tap LOAD to pick a track",
+                        color = NothingThemeTokens.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = song?.artist ?: "Ready for beatmatching",
+                        color = NothingThemeTokens.MutedText,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    DjTimelineScrubber(
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        hotCues = hotCues,
+                        loopBeats = loopBeats,
+                        bpm = bpm,
+                        accentColor = accentColor,
+                        onSeek = onSeek,
+                    )
+                }
+
+                // Hero Transport Cluster: CUE + Big Play/Pause
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(if (isPlaying) accentColor else NothingThemeTokens.White)
+                            .clickable(onClick = onPlayPause),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause $deckLabel" else "Play $deckLabel",
+                            tint = NothingThemeTokens.Black,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(NothingThemeTokens.SurfaceElevated)
+                            .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onCue)
+                            .padding(horizontal = 11.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (isBraking) "STOP" else "CUE",
+                            color = if (isBraking) accentColor else NothingThemeTokens.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(
-                            text = remText,
-                            color = NothingThemeTokens.MutedText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = FontFamily.Monospace,
-                        )
                     }
-                }
-
-                // Channel Level Fader
-                DjChannelVolumeControl(
-                    volume = volume,
-                    onVolumeChange = onVolumeChange,
-                    modifier = Modifier.width(68.dp),
-                )
-            }
-
-            // Precision Pitch Slider with Detent & Key Lock
-            DjPitchSlider(
-                speed = speed,
-                pitchPercent = pitchPercent,
-                keyLocked = keyLocked,
-                baseBpm = bpm,
-                onPitchPercentChange = onPitchPercentChange,
-                onNudge = onPitchNudge,
-                onToggleKeyLock = onToggleKeyLock,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-            )
-
-            // Interactive Timeline Scrubber with Hot Cue Pins and Loop Region
-            DjTimelineScrubber(
-                positionMs = positionMs,
-                durationMs = durationMs,
-                hotCues = hotCues,
-                loopBeats = loopBeats,
-                bpm = bpm,
-                onSeek = onSeek,
-                modifier = Modifier.padding(vertical = 2.dp),
-            )
-
-            // Beat Loops, Beat Jump & Hot Cue Memory Strip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Beat Loops (2B, 4B, 8B)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(2, 4, 8).forEach { beats ->
-                        val isLooping = loopBeats == beats
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isLooping) NothingThemeTokens.SurfaceElevated else NothingThemeTokens.Surface)
-                                .border(1.dp, if (isLooping) NothingThemeTokens.Red else NothingThemeTokens.BorderSubtle, RoundedCornerShape(6.dp))
-                                .clickable {
-                                    haptics.play(Haptic.Select)
-                                    onToggleLoop(beats)
-                                }
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isLooping) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(4.dp)
-                                            .clip(CircleShape)
-                                            .background(NothingThemeTokens.Red),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                Text(
-                                    text = "${beats}B",
-                                    color = if (isLooping) NothingThemeTokens.White else NothingThemeTokens.MutedText,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Beat Jump (-4B, +4B)
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf(-4, 4).forEach { jump ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(NothingThemeTokens.SurfaceElevated)
-                                .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(6.dp))
-                                .clickable {
-                                    haptics.play(Haptic.Tick)
-                                    onBeatJump(jump)
-                                }
-                                .padding(horizontal = 5.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (jump > 0) "+${jump}B" else "${jump}B",
-                                color = NothingThemeTokens.White,
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                    }
-                }
-
-                // 3 Hot Cue Memory Pads (H1, H2, H3)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (i in 0..2) {
-                        val cuePos = hotCues.getOrNull(i)
-                        val isSet = cuePos != null
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isSet) NothingThemeTokens.SurfaceElevated else NothingThemeTokens.Surface)
-                                .border(1.dp, if (isSet) NothingThemeTokens.White.copy(alpha = 0.5f) else NothingThemeTokens.BorderSubtle, RoundedCornerShape(6.dp))
-                                .combinedClickable(
-                                    onClick = {
-                                        haptics.play(Haptic.Select)
-                                        onTriggerHotCue(i)
-                                    },
-                                    onLongClick = {
-                                        haptics.play(Haptic.Tick)
-                                        onClearHotCue(i)
-                                    },
-                                )
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = if (cuePos != null) {
-                                    val sec = (cuePos / 1000L)
-                                    String.format("%d:%02d", sec / 60, sec % 60)
-                                } else {
-                                    "H${i + 1}"
-                                },
-                                color = if (isSet) NothingThemeTokens.White else NothingThemeTokens.MutedText,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Transport Row: CUE, BRAKE, PLAY/PAUSE, LOW KILL, Filter Slider
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // CUE Button
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(NothingThemeTokens.SurfaceElevated)
-                        .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onCue)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "CUE",
-                        color = NothingThemeTokens.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                    )
-                }
-
-                // BRAKE (Turntable Motor Stop) Button
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isBraking) NothingThemeTokens.Red.copy(alpha = 0.20f) else NothingThemeTokens.SurfaceElevated)
-                        .border(1.dp, if (isBraking) NothingThemeTokens.Red else NothingThemeTokens.Border, RoundedCornerShape(8.dp))
-                        .clickable(enabled = isPlaying && !isBraking, onClick = onBrake)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (isBraking) "STOPPING" else "BRAKE",
-                        color = if (isBraking) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                    )
-                }
-
-                // PLAY/PAUSE Button (CircleGlyph)
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(NothingThemeTokens.White)
-                        .clickable(onClick = onPlayPause),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = NothingThemeTokens.Black,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                // 3-Band Frequency Kill Cluster (LOW, MID, HI)
-                DjEqKillsCluster(
-                    lowKill = lowKill,
-                    midKill = midKill,
-                    hiKill = hiKill,
-                    onToggleLow = onToggleLowKill,
-                    onToggleMid = onToggleMidKill,
-                    onToggleHi = onToggleHiKill,
-                )
-
-                // Mini Filter Sweep Fader (-1.0f .. +1.0f) with center detent
-                Box(modifier = Modifier.width(84.dp)) {
-                    NothingHardwareFader(
-                        value = filterAmount,
-                        onValueChange = onFilterChange,
-                        valueRange = -1.0f..1.0f,
-                        centerDetent = 0.0f,
-                        detentSnapThreshold = 0.08f,
-                        trackHeightDp = 12.dp,
-                        capWidthDp = 16.dp,
-                        capHeightDp = 16.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
@@ -1079,24 +888,537 @@ private fun DeckCard(
 }
 
 /**
- * Channel volume level fader styled in Nothing OS hardware language.
+ * Central Mixer + Tabbed Performance Drawer (`MAIN`, `EQ & FILTER`, `LOOPS & CUES`, `TEMPO / PRO`).
+ * Replaces 35 cramped mini-chips with spacious, color-coded hardware controls.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DjChannelVolumeControl(
-    volume: Float,
-    onVolumeChange: (Float) -> Unit,
+private fun ProMixerAndPerformanceRack(
+    activeTab: DjPerformanceTab,
+    onSelectTab: (DjPerformanceTab) -> Unit,
+    crossfader: Float,
+    curve: CrossfaderCurve,
+    gainA: Float,
+    gainB: Float,
+    deckAVolume: Float,
+    deckBVolume: Float,
+    deckAFilter: Float,
+    deckBFilter: Float,
+    lowKillA: Boolean,
+    midKillA: Boolean,
+    hiKillA: Boolean,
+    lowKillB: Boolean,
+    midKillB: Boolean,
+    hiKillB: Boolean,
+    deckALoopBeats: Int?,
+    deckBLoopBeats: Int?,
+    deckAHotCues: List<Long?>,
+    deckBHotCues: List<Long?>,
+    deckASpeed: Float,
+    deckBSpeed: Float,
+    deckAPitchPercent: Float,
+    deckBPitchPercent: Float,
+    deckABpm: Int,
+    deckBBpm: Int,
+    keyLockA: Boolean,
+    keyLockB: Boolean,
+    deckAPlaying: Boolean,
+    deckBPlaying: Boolean,
+    isBrakingA: Boolean,
+    isBrakingB: Boolean,
+    pflA: Boolean,
+    pflB: Boolean,
+    isSplitCueEnabled: Boolean,
+    isHamsterMode: Boolean,
+    isAutoDropping: Boolean,
+    onCrossfaderChange: (Float) -> Unit,
+    onCurveToggle: () -> Unit,
+    onAutoDrop: () -> Unit,
+    onSwapDecks: () -> Unit,
+    onCommit: () -> Unit,
+    onDeckAVolumeChange: (Float) -> Unit,
+    onDeckBVolumeChange: (Float) -> Unit,
+    onDeckAFilterChange: (Float) -> Unit,
+    onDeckBFilterChange: (Float) -> Unit,
+    onToggleLowKillA: () -> Unit,
+    onToggleMidKillA: () -> Unit,
+    onToggleHiKillA: () -> Unit,
+    onToggleLowKillB: () -> Unit,
+    onToggleMidKillB: () -> Unit,
+    onToggleHiKillB: () -> Unit,
+    onToggleLoopA: (Int) -> Unit,
+    onToggleLoopB: (Int) -> Unit,
+    onBeatJumpA: (Int) -> Unit,
+    onBeatJumpB: (Int) -> Unit,
+    onTriggerHotCueA: (Int) -> Unit,
+    onClearHotCueA: (Int) -> Unit,
+    onTriggerHotCueB: (Int) -> Unit,
+    onClearHotCueB: (Int) -> Unit,
+    onPitchAChange: (Float) -> Unit,
+    onPitchBChange: (Float) -> Unit,
+    onNudgeA: (Boolean) -> Unit,
+    onNudgeB: (Boolean) -> Unit,
+    onToggleKeyLockA: () -> Unit,
+    onToggleKeyLockB: () -> Unit,
+    onBrakeA: () -> Unit,
+    onBrakeB: () -> Unit,
+    onTogglePflA: () -> Unit,
+    onTogglePflB: () -> Unit,
+    onToggleSplitCue: () -> Unit,
+    onToggleHamster: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val percentA = (gainA * 100f).roundToInt()
+    val percentB = (gainB * 100f).roundToInt()
 
+    NothingCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        backgroundColor = NothingThemeTokens.Surface,
+        borderColor = NothingThemeTokens.BorderSubtle,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Segmented Performance Tab Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(NothingThemeTokens.Black)
+                    .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                DjPerformanceTab.entries.forEach { tab ->
+                    val selected = tab == activeTab
+                    val bg by animateColorAsState(
+                        targetValue = if (selected) NothingThemeTokens.SurfaceElevated else Color.Transparent,
+                        animationSpec = tween(150),
+                        label = "tabBg",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(bg)
+                            .clickable {
+                                haptics.play(Haptic.Tick)
+                                onSelectTab(tab)
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tab.label,
+                            color = if (selected) NothingThemeTokens.White else NothingThemeTokens.MutedText,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            // Tab Content Drawer
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                label = "djTabContent",
+            ) { tab ->
+                when (tab) {
+                    DjPerformanceTab.MAIN -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Dual Deck Channel Volumes (Clear labels & full comfortable touch faders)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                LabeledFaderCard(
+                                    title = "DECK A VOL",
+                                    valueText = "${(deckAVolume * 100f).roundToInt()}%",
+                                    accentColor = DeckAAccent,
+                                    value = deckAVolume,
+                                    onValueChange = onDeckAVolumeChange,
+                                    valueRange = 0f..1f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                LabeledFaderCard(
+                                    title = "DECK B VOL",
+                                    valueText = "${(deckBVolume * 100f).roundToInt()}%",
+                                    accentColor = DeckBAccent,
+                                    value = deckBVolume,
+                                    onValueChange = onDeckBVolumeChange,
+                                    valueRange = 0f..1f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            // Clearly Labelled Filter Sweeps
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                LabeledFaderCard(
+                                    title = "A FILTER",
+                                    valueText = formatFilterLabel(deckAFilter),
+                                    accentColor = DeckAAccent,
+                                    value = deckAFilter,
+                                    onValueChange = onDeckAFilterChange,
+                                    valueRange = -1f..1f,
+                                    centerDetent = 0f,
+                                    detentSnapThreshold = 0.08f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                LabeledFaderCard(
+                                    title = "B FILTER",
+                                    valueText = formatFilterLabel(deckBFilter),
+                                    accentColor = DeckBAccent,
+                                    value = deckBFilter,
+                                    onValueChange = onDeckBFilterChange,
+                                    valueRange = -1f..1f,
+                                    centerDetent = 0f,
+                                    detentSnapThreshold = 0.08f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+
+                    DjPerformanceTab.EQ -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                DeckEqColumn(
+                                    title = "DECK A EQ KILLS",
+                                    accentColor = DeckAAccent,
+                                    lowKill = lowKillA,
+                                    midKill = midKillA,
+                                    hiKill = hiKillA,
+                                    onToggleLow = onToggleLowKillA,
+                                    onToggleMid = onToggleMidKillA,
+                                    onToggleHi = onToggleHiKillA,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DeckEqColumn(
+                                    title = "DECK B EQ KILLS",
+                                    accentColor = DeckBAccent,
+                                    lowKill = lowKillB,
+                                    midKill = midKillB,
+                                    hiKill = hiKillB,
+                                    onToggleLow = onToggleLowKillB,
+                                    onToggleMid = onToggleMidKillB,
+                                    onToggleHi = onToggleHiKillB,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                LabeledFaderCard(
+                                    title = "A FILTER (LPF ← 0 → HPF)",
+                                    valueText = formatFilterLabel(deckAFilter),
+                                    accentColor = DeckAAccent,
+                                    value = deckAFilter,
+                                    onValueChange = onDeckAFilterChange,
+                                    valueRange = -1f..1f,
+                                    centerDetent = 0f,
+                                    detentSnapThreshold = 0.08f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                LabeledFaderCard(
+                                    title = "B FILTER (LPF ← 0 → HPF)",
+                                    valueText = formatFilterLabel(deckBFilter),
+                                    accentColor = DeckBAccent,
+                                    value = deckBFilter,
+                                    onValueChange = onDeckBFilterChange,
+                                    valueRange = -1f..1f,
+                                    centerDetent = 0f,
+                                    detentSnapThreshold = 0.08f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+
+                    DjPerformanceTab.LOOPS -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DeckLoopsAndCuesRow(
+                                label = "DECK A",
+                                accentColor = DeckAAccent,
+                                loopBeats = deckALoopBeats,
+                                hotCues = deckAHotCues,
+                                onToggleLoop = onToggleLoopA,
+                                onBeatJump = onBeatJumpA,
+                                onTriggerHotCue = onTriggerHotCueA,
+                                onClearHotCue = onClearHotCueA,
+                            )
+                            DeckLoopsAndCuesRow(
+                                label = "DECK B",
+                                accentColor = DeckBAccent,
+                                loopBeats = deckBLoopBeats,
+                                hotCues = deckBHotCues,
+                                onToggleLoop = onToggleLoopB,
+                                onBeatJump = onBeatJumpB,
+                                onTriggerHotCue = onTriggerHotCueB,
+                                onClearHotCue = onClearHotCueB,
+                            )
+                        }
+                    }
+
+                    DjPerformanceTab.TEMPO -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DjPitchSlider(
+                                deckBadge = "A",
+                                accentColor = DeckAAccent,
+                                speed = deckASpeed,
+                                pitchPercent = deckAPitchPercent,
+                                keyLocked = keyLockA,
+                                baseBpm = deckABpm,
+                                onPitchPercentChange = onPitchAChange,
+                                onNudge = onNudgeA,
+                                onToggleKeyLock = onToggleKeyLockA,
+                            )
+                            DjPitchSlider(
+                                deckBadge = "B",
+                                accentColor = DeckBAccent,
+                                speed = deckBSpeed,
+                                pitchPercent = deckBPitchPercent,
+                                keyLocked = keyLockB,
+                                baseBpm = deckBBpm,
+                                onPitchPercentChange = onPitchBChange,
+                                onNudge = onNudgeB,
+                                onToggleKeyLock = onToggleKeyLockB,
+                            )
+
+                            // Plain-English Pro DJ Toggles + Vinyl Brake
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                ProTogglePill(
+                                    label = "HEADPHONE A",
+                                    active = pflA,
+                                    activeColor = DeckAAccent,
+                                    onClick = onTogglePflA,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ProTogglePill(
+                                    label = "HEADPHONE B",
+                                    active = pflB,
+                                    activeColor = DeckBAccent,
+                                    onClick = onTogglePflB,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ProTogglePill(
+                                    label = "SPLIT CUE",
+                                    active = isSplitCueEnabled,
+                                    activeColor = DeckBAccent,
+                                    onClick = onToggleSplitCue,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                ProTogglePill(
+                                    label = if (isBrakingA) "BRAKING A..." else "BRAKE A",
+                                    active = isBrakingA,
+                                    enabled = deckAPlaying && !isBrakingA,
+                                    activeColor = DeckAAccent,
+                                    onClick = onBrakeA,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ProTogglePill(
+                                    label = if (isBrakingB) "BRAKING B..." else "BRAKE B",
+                                    active = isBrakingB,
+                                    enabled = deckBPlaying && !isBrakingB,
+                                    activeColor = DeckBAccent,
+                                    onClick = onBrakeB,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ProTogglePill(
+                                    label = if (isHamsterMode) "FADER: REV" else "FADER: NORM",
+                                    active = isHamsterMode,
+                                    activeColor = DeckBAccent,
+                                    onClick = onToggleHamster,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Always-Visible Master Crossfader
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(NothingThemeTokens.Black)
+                    .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "A: $percentA%",
+                        color = DeckAAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(NothingThemeTokens.SurfaceElevated)
+                            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
+                            .clickable(onClick = onCurveToggle)
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = if (curve == CrossfaderCurve.SMOOTH) "SMOOTH BLEND" else "SCRATCH CUT",
+                            color = NothingThemeTokens.White,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.5.sp,
+                        )
+                    }
+                    Text(
+                        text = "B: $percentB%",
+                        color = DeckBAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+
+                NothingHardwareFader(
+                    value = crossfader,
+                    onValueChange = onCrossfaderChange,
+                    valueRange = 0f..1f,
+                    centerDetent = 0.5f,
+                    detentSnapThreshold = 0.03f,
+                    trackHeightDp = 20.dp,
+                    capWidthDp = 28.dp,
+                    capHeightDp = 24.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            // Always-Visible Transition Action Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NothingThemeTokens.SurfaceElevated)
+                        .border(
+                            1.dp,
+                            if (isAutoDropping) DeckBAccent else NothingThemeTokens.Border,
+                            RoundedCornerShape(10.dp),
+                        )
+                        .clickable(enabled = !isAutoDropping, onClick = onAutoDrop)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isAutoDropping) "MIXING..." else "AUTO-MIX",
+                        color = if (isAutoDropping) DeckBAccent else NothingThemeTokens.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NothingThemeTokens.Red.copy(alpha = 0.16f))
+                        .border(1.5.dp, NothingThemeTokens.Red, RoundedCornerShape(10.dp))
+                        .clickable(onClick = onSwapDecks)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = "Swap Decks",
+                            tint = NothingThemeTokens.Red,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "SWAP A ⇄ B",
+                            color = NothingThemeTokens.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NothingThemeTokens.SurfaceElevated)
+                        .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(10.dp))
+                        .clickable(onClick = onCommit)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "TAKEOVER",
+                        color = NothingThemeTokens.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledFaderCard(
+    title: String,
+    valueText: String,
+    accentColor: Color,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    centerDetent: Float? = null,
+    detentSnapThreshold: Float = 0.04f,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(NothingThemeTokens.SurfaceElevated)
-            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1104,143 +1426,38 @@ private fun DjChannelVolumeControl(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "VOL",
+                text = title,
                 color = NothingThemeTokens.MutedText,
-                fontSize = 7.5.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.4.sp,
             )
             Text(
-                text = if (volume <= 0.01f) "0%" else "${(volume * 100f).roundToInt()}%",
-                color = if (volume > 0.01f) NothingThemeTokens.White else NothingThemeTokens.MutedText,
-                fontSize = 7.5.sp,
+                text = valueText,
+                color = accentColor,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
             )
         }
-
         NothingHardwareFader(
-            value = volume,
-            onValueChange = onVolumeChange,
-            valueRange = 0f..1f,
-            trackHeightDp = 12.dp,
-            capWidthDp = 16.dp,
-            capHeightDp = 16.dp,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            centerDetent = centerDetent,
+            detentSnapThreshold = detentSnapThreshold,
+            trackHeightDp = 16.dp,
+            capWidthDp = 22.dp,
+            capHeightDp = 20.dp,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
-/**
- * Precision Pitch / Tempo Slider with Center Detent and Key Lock.
- */
 @Composable
-private fun DjPitchSlider(
-    speed: Float,
-    pitchPercent: Float,
-    keyLocked: Boolean,
-    baseBpm: Int,
-    onPitchPercentChange: (Float) -> Unit,
-    onNudge: (Boolean) -> Unit,
-    onToggleKeyLock: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptics = rememberHaptics()
-    val dynamicBpm = (baseBpm * speed).roundToInt()
-    val pctVal = pitchPercent * 100f
-
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(NothingThemeTokens.SurfaceElevated)
-            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        // Key Lock Toggle Pill
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (keyLocked) NothingThemeTokens.Surface else NothingThemeTokens.Red.copy(alpha = 0.22f))
-                .border(1.dp, if (keyLocked) NothingThemeTokens.BorderSubtle else NothingThemeTokens.Red, RoundedCornerShape(4.dp))
-                .clickable {
-                    haptics.play(Haptic.Select)
-                    onToggleKeyLock()
-                }
-                .padding(horizontal = 5.dp, vertical = 2.dp),
-        ) {
-            Text(
-                text = if (keyLocked) "KEY LOCK" else "PITCH",
-                color = if (keyLocked) NothingThemeTokens.White else NothingThemeTokens.Red,
-                fontSize = 7.5.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        // Momentary Nudge -
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(NothingThemeTokens.Surface)
-                .border(1.dp, NothingThemeTokens.Border, CircleShape)
-                .clickable {
-                    haptics.play(Haptic.Tick)
-                    onNudge(false)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("-", color = NothingThemeTokens.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        // Continuous Pitch Slider with Center Zero Detent
-        Box(modifier = Modifier.weight(1f)) {
-            NothingHardwareFader(
-                value = pitchPercent,
-                onValueChange = onPitchPercentChange,
-                valueRange = -0.16f..0.16f,
-                centerDetent = 0.0f,
-                detentSnapThreshold = 0.012f,
-                trackHeightDp = 14.dp,
-                capWidthDp = 18.dp,
-                capHeightDp = 18.dp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Momentary Nudge +
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(NothingThemeTokens.Surface)
-                .border(1.dp, NothingThemeTokens.Border, CircleShape)
-                .clickable {
-                    haptics.play(Haptic.Tick)
-                    onNudge(true)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("+", color = NothingThemeTokens.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-
-        // Real-time BPM and pitch percent readout
-        Text(
-            text = String.format("%+.1f%% (%d)", pctVal, dynamicBpm),
-            color = if (pitchPercent != 0.0f) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-            fontSize = 7.5.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-        )
-    }
-}
-
-/**
- * 3-Band Frequency Kill Cluster (LOW, MID, HI) styled in Nothing OS hardware language.
- */
-@Composable
-private fun DjEqKillsCluster(
+private fun DeckEqColumn(
+    title: String,
+    accentColor: Color,
     lowKill: Boolean,
     midKill: Boolean,
     hiKill: Boolean,
@@ -1250,40 +1467,52 @@ private fun DjEqKillsCluster(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(NothingThemeTokens.SurfaceElevated)
+            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        listOf(
-            Triple("LOW", lowKill, onToggleLow),
-            Triple("MID", midKill, onToggleMid),
-            Triple("HI", hiKill, onToggleHi),
-        ).forEach { (label, isActive, onClick) ->
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isActive) NothingThemeTokens.Red.copy(alpha = 0.22f) else NothingThemeTokens.SurfaceElevated)
-                    .border(1.dp, if (isActive) NothingThemeTokens.Red else NothingThemeTokens.BorderSubtle, RoundedCornerShape(6.dp))
-                    .clickable {
-                        haptics.play(Haptic.Select)
-                        onClick()
-                    }
-                    .padding(horizontal = 5.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isActive) {
-                        Box(modifier = Modifier.size(3.dp).clip(CircleShape).background(NothingThemeTokens.Red))
-                        Spacer(Modifier.width(3.dp))
-                    }
+        Text(
+            text = title,
+            color = accentColor,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                Triple("LOW", lowKill, onToggleLow),
+                Triple("MID", midKill, onToggleMid),
+                Triple("HI", hiKill, onToggleHi),
+            ).forEach { (label, active, click) ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (active) accentColor.copy(alpha = 0.22f) else NothingThemeTokens.Surface)
+                        .border(
+                            1.dp,
+                            if (active) accentColor else NothingThemeTokens.BorderSubtle,
+                            RoundedCornerShape(8.dp),
+                        )
+                        .clickable {
+                            haptics.play(Haptic.Select)
+                            click()
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = label,
-                        color = if (isActive) NothingThemeTokens.Red else NothingThemeTokens.White,
-                        fontSize = 8.5.sp,
+                        color = if (active) accentColor else NothingThemeTokens.White,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
                     )
                 }
             }
@@ -1291,461 +1520,303 @@ private fun DjEqKillsCluster(
     }
 }
 
-/**
- * Minimalist Nothing hardware phase meter.
- * Dual monochrome beat markers for Deck A and Deck B with center Nothing Red cursor.
- */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StackedPhaseWaveform(
-    deckAPosMs: Long,
-    deckADurationMs: Long,
-    deckAPlaying: Boolean,
-    deckABpm: Int,
-    deckBPosMs: Long,
-    deckBDurationMs: Long,
-    deckBPlaying: Boolean,
-    deckBBpm: Int,
-    modifier: Modifier = Modifier,
+private fun DeckLoopsAndCuesRow(
+    label: String,
+    accentColor: Color,
+    loopBeats: Int?,
+    hotCues: List<Long?>,
+    onToggleLoop: (Int) -> Unit,
+    onBeatJump: (Int) -> Unit,
+    onTriggerHotCue: (Int) -> Unit,
+    onClearHotCue: (Int) -> Unit,
 ) {
-    val bpmA = deckABpm.coerceAtLeast(60)
-    val bpmB = deckBBpm.coerceAtLeast(60)
-    val beatMsA = 60_000f / bpmA
-    val beatMsB = 60_000f / bpmB
-    val phaseA = (deckAPosMs % beatMsA.toLong()) / beatMsA
-    val phaseB = (deckBPosMs % beatMsB.toLong()) / beatMsB
-    val phaseDiff = ((phaseB - phaseA + 1.5f) % 1.0f) - 0.5f
-    val isPhaseAligned = kotlin.math.abs(phaseDiff) < 0.08f && deckAPlaying && deckBPlaying
-
+    val haptics = rememberHaptics()
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(NothingThemeTokens.Black)
-            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .background(NothingThemeTokens.SurfaceElevated)
+            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Phase status readout
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "PHASE",
-                color = NothingThemeTokens.MutedText,
-                fontSize = 8.sp,
-                fontFamily = FontFamily.Monospace,
+                text = "$label · LOOPS, JUMP & HOT CUES",
+                color = accentColor,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
             )
             Text(
-                text = if (!deckAPlaying || !deckBPlaying) {
-                    "STANDBY"
-                } else if (isPhaseAligned) {
-                    "IN PHASE"
-                } else {
-                    val deltaMs = (phaseDiff * beatMsB).roundToInt()
-                    if (deltaMs > 0) "+${deltaMs}ms" else "${deltaMs}ms"
-                },
-                color = if (isPhaseAligned) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-                fontSize = 8.sp,
-                fontFamily = FontFamily.Monospace,
+                text = "Hold cue to clear",
+                color = NothingThemeTokens.MutedText,
+                fontSize = 9.sp,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            listOf(2, 4, 8).forEach { beats ->
+                val active = loopBeats == beats
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (active) accentColor.copy(alpha = 0.22f) else NothingThemeTokens.Surface)
+                        .border(1.dp, if (active) accentColor else NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp))
+                        .clickable {
+                            haptics.play(Haptic.Select)
+                            onToggleLoop(beats)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "${beats}B",
+                        color = if (active) accentColor else NothingThemeTokens.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+
+            listOf(-4, 4).forEach { jump ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(NothingThemeTokens.Surface)
+                        .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp))
+                        .clickable {
+                            haptics.play(Haptic.Tick)
+                            onBeatJump(jump)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (jump > 0) "+${jump}B" else "${jump}B",
+                        color = NothingThemeTokens.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+
+            for (i in 0..2) {
+                val cuePos = hotCues.getOrNull(i)
+                val isSet = cuePos != null
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSet) accentColor.copy(alpha = 0.22f) else NothingThemeTokens.Surface)
+                        .border(
+                            1.dp,
+                            if (isSet) accentColor else NothingThemeTokens.BorderSubtle,
+                            RoundedCornerShape(8.dp),
+                        )
+                        .combinedClickable(
+                            onClick = {
+                                haptics.play(Haptic.Select)
+                                onTriggerHotCue(i)
+                            },
+                            onLongClick = {
+                                haptics.play(Haptic.Tick)
+                                onClearHotCue(i)
+                            },
+                        )
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (cuePos != null) {
+                            val sec = cuePos / 1000L
+                            String.format("%d:%02d", sec / 60, sec % 60)
+                        } else {
+                            "H${i + 1}"
+                        },
+                        color = if (isSet) accentColor else NothingThemeTokens.MutedText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DjPitchSlider(
+    deckBadge: String,
+    accentColor: Color,
+    speed: Float,
+    pitchPercent: Float,
+    keyLocked: Boolean,
+    baseBpm: Int,
+    onPitchPercentChange: (Float) -> Unit,
+    onNudge: (Boolean) -> Unit,
+    onToggleKeyLock: () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val dynamicBpm = (baseBpm * speed).roundToInt()
+    val pctVal = pitchPercent * 100f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(NothingThemeTokens.SurfaceElevated)
+            .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = deckBadge,
+            color = accentColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (keyLocked) NothingThemeTokens.Surface else accentColor.copy(alpha = 0.20f))
+                .border(1.dp, if (keyLocked) NothingThemeTokens.BorderSubtle else accentColor, RoundedCornerShape(6.dp))
+                .clickable {
+                    haptics.play(Haptic.Select)
+                    onToggleKeyLock()
+                }
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = if (keyLocked) "KEY LOCK" else "PITCH",
+                color = if (keyLocked) NothingThemeTokens.White else accentColor,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
 
-        // Dual Waveform Canvas
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(24.dp),
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(NothingThemeTokens.Surface)
+                .border(1.dp, NothingThemeTokens.Border, CircleShape)
+                .clickable {
+                    haptics.play(Haptic.Tick)
+                    onNudge(false)
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val midY = h / 2f
-                val centerX = w / 2f
-
-                // Deck A (Top Lane)
-                val beatDistPx = 36f
-                val offsetA = (deckAPosMs.toFloat() / beatMsA) * beatDistPx
-                val startBeatA = ((offsetA - centerX) / beatDistPx).toInt() - 1
-                val endBeatA = ((offsetA + centerX) / beatDistPx).toInt() + 1
-
-                for (b in startBeatA..endBeatA) {
-                    val beatX = centerX + (b * beatDistPx - offsetA)
-                    if (beatX in 0f..w) {
-                        val isDownbeat = (b % 4 == 0)
-                        val barH = if (isDownbeat) 8f else 5f
-                        drawLine(
-                            color = if (isDownbeat) NothingThemeTokens.White else NothingThemeTokens.MutedText.copy(alpha = 0.5f),
-                            start = Offset(beatX, midY - 2f),
-                            end = Offset(beatX, midY - 2f - barH),
-                            strokeWidth = if (isDownbeat) 2f else 1.2f,
-                        )
-                    }
-                }
-
-                // Midline separator
-                drawLine(
-                    color = NothingThemeTokens.BorderSubtle,
-                    start = Offset(0f, midY),
-                    end = Offset(w, midY),
-                    strokeWidth = 1f,
-                )
-
-                // Deck B (Bottom Lane)
-                val offsetB = (deckBPosMs.toFloat() / beatMsB) * beatDistPx
-                val startBeatB = ((offsetB - centerX) / beatDistPx).toInt() - 1
-                val endBeatB = ((offsetB + centerX) / beatDistPx).toInt() + 1
-
-                for (b in startBeatB..endBeatB) {
-                    val beatX = centerX + (b * beatDistPx - offsetB)
-                    if (beatX in 0f..w) {
-                        val isDownbeat = (b % 4 == 0)
-                        val barH = if (isDownbeat) 8f else 5f
-                        drawLine(
-                            color = if (isDownbeat) NothingThemeTokens.White else NothingThemeTokens.MutedText.copy(alpha = 0.5f),
-                            start = Offset(beatX, midY + 2f),
-                            end = Offset(beatX, midY + 2f + barH),
-                            strokeWidth = if (isDownbeat) 2f else 1.2f,
-                        )
-                    }
-                }
-
-                // Center red playhead cursor
-                drawLine(
-                    color = NothingThemeTokens.Red,
-                    start = Offset(centerX, 0f),
-                    end = Offset(centerX, h),
-                    strokeWidth = 2f,
-                )
-            }
+            Text("-", color = NothingThemeTokens.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
+
+        Box(modifier = Modifier.weight(1f)) {
+            NothingHardwareFader(
+                value = pitchPercent,
+                onValueChange = onPitchPercentChange,
+                valueRange = -0.16f..0.16f,
+                centerDetent = 0.0f,
+                detentSnapThreshold = 0.012f,
+                trackHeightDp = 16.dp,
+                capWidthDp = 20.dp,
+                capHeightDp = 20.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(NothingThemeTokens.Surface)
+                .border(1.dp, NothingThemeTokens.Border, CircleShape)
+                .clickable {
+                    haptics.play(Haptic.Tick)
+                    onNudge(true)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("+", color = NothingThemeTokens.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Text(
+            text = String.format("%+.1f%% (%d)", pctVal, dynamicBpm),
+            color = if (pitchPercent != 0.0f) accentColor else NothingThemeTokens.MutedText,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 
-/**
- * Center DJ Mixer Console with Nothing OS hardware styling:
- * Minimalist capsule buttons, stark contrast fader, and clean readouts.
- */
 @Composable
-private fun MixerConsole(
-    crossfader: Float,
-    curve: CrossfaderCurve,
-    isBeatSynced: Boolean,
-    isAutoDropping: Boolean,
-    isHamsterMode: Boolean,
-    isSplitCueEnabled: Boolean,
-    deckAPosMs: Long,
-    deckADurationMs: Long,
-    deckAPlaying: Boolean,
-    deckABpm: Int,
-    deckBPosMs: Long,
-    deckBDurationMs: Long,
-    deckBPlaying: Boolean,
-    deckBBpm: Int,
-    onCrossfaderChange: (Float) -> Unit,
-    onCurveToggle: () -> Unit,
-    onHamsterToggle: () -> Unit,
-    onSplitCueToggle: () -> Unit,
-    onSync: () -> Unit,
-    onAutoDrop: () -> Unit,
-    onCommit: () -> Unit,
-    onSwapDecks: () -> Unit,
+private fun ProTogglePill(
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val haptics = rememberHaptics()
-
-    val effectiveFader = if (isHamsterMode) 1.0f - crossfader else crossfader
-    val gainA: Float
-    val gainB: Float
-    when (curve) {
-        CrossfaderCurve.SMOOTH -> {
-            val angle = effectiveFader * (PI / 2.0).toFloat()
-            gainA = cos(angle)
-            gainB = sin(angle)
-        }
-        CrossfaderCurve.CUT -> {
-            gainA = if (effectiveFader >= 0.95f) 0.0f else 1.0f
-            gainB = if (effectiveFader <= 0.05f) 0.0f else 1.0f
-        }
-    }
-    val percentA = (gainA * 100f).roundToInt()
-    val percentB = (gainB * 100f).roundToInt()
-
-    NothingCard(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        backgroundColor = NothingThemeTokens.Surface,
-        borderColor = NothingThemeTokens.BorderSubtle,
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) activeColor.copy(alpha = 0.20f) else NothingThemeTokens.SurfaceElevated)
+            .border(1.dp, if (active) activeColor else NothingThemeTokens.BorderSubtle, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled) {
+                haptics.play(Haptic.Select)
+                onClick()
+            }
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            // Row 1: SYNC, CURVE, HAMSTER, SPLIT CUE
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // BEAT SYNC BUTTON
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isBeatSynced) NothingThemeTokens.SurfaceElevated else NothingThemeTokens.Surface)
-                        .border(1.dp, if (isBeatSynced) NothingThemeTokens.Red else NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                        .clickable(onClick = onSync)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isBeatSynced) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(NothingThemeTokens.Red),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = "SYNC",
-                            color = if (isBeatSynced) NothingThemeTokens.White else NothingThemeTokens.MutedText,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                        )
-                    }
-                }
-
-                // CURVE MODE SWITCH (SMOOTH vs CUT)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(NothingThemeTokens.SurfaceElevated)
-                        .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                        .clickable(onClick = onCurveToggle)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (curve == CrossfaderCurve.SMOOTH) "SMOOTH" else "CUT",
-                        color = NothingThemeTokens.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.5.sp,
-                    )
-                }
-
-                // HAMSTER REVERSE CROSSFADER
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isHamsterMode) NothingThemeTokens.SurfaceElevated else NothingThemeTokens.Surface)
-                        .border(1.dp, if (isHamsterMode) NothingThemeTokens.Red else NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                        .clickable(onClick = onHamsterToggle)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (isHamsterMode) "HAMSTER: REV" else "HAMSTER",
-                        color = if (isHamsterMode) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.5.sp,
-                    )
-                }
-
-                // SPLIT-CUE HEADPHONE MONITORING
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isSplitCueEnabled) NothingThemeTokens.SurfaceElevated else NothingThemeTokens.Surface)
-                        .border(1.dp, if (isSplitCueEnabled) NothingThemeTokens.Red else NothingThemeTokens.BorderSubtle, RoundedCornerShape(50))
-                        .clickable(onClick = onSplitCueToggle)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isSplitCueEnabled) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(NothingThemeTokens.Red),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = "SPLIT CUE",
-                            color = if (isSplitCueEnabled) NothingThemeTokens.White else NothingThemeTokens.MutedText,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.5.sp,
-                        )
-                    }
-                }
-            }
-
-            // Row 2: AUTO-DROP, SWAP A <-> B, and TAKEOVER
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // AUTO-DROP BUTTON
-                Box(
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(NothingThemeTokens.SurfaceElevated)
-                        .border(1.dp, if (isAutoDropping) NothingThemeTokens.Red else NothingThemeTokens.Border, RoundedCornerShape(8.dp))
-                        .clickable(enabled = !isAutoDropping, onClick = onAutoDrop)
-                        .padding(vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (isAutoDropping) "DROPPING..." else "AUTO-DROP",
-                        color = if (isAutoDropping) NothingThemeTokens.Red else NothingThemeTokens.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                    )
-                }
-
-                // SWAP A <-> B BUTTON (Prominently Highlighted)
-                Box(
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(NothingThemeTokens.Red.copy(alpha = 0.18f))
-                        .border(1.5.dp, NothingThemeTokens.Red, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onSwapDecks)
-                        .padding(vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Sync,
-                            contentDescription = "Swap Decks",
-                            tint = NothingThemeTokens.Red,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "SWAP A <-> B",
-                            color = NothingThemeTokens.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.5.sp,
-                        )
-                    }
-                }
-
-                // COMMIT / DROP TAKEOVER
-                Box(
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(NothingThemeTokens.SurfaceElevated)
-                        .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onCommit)
-                        .padding(vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "TAKEOVER",
-                        color = NothingThemeTokens.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                    )
-                }
-            }
-
-            // Dual Stacked Waveform Phase Meter
-            StackedPhaseWaveform(
-                deckAPosMs = deckAPosMs,
-                deckADurationMs = deckADurationMs,
-                deckAPlaying = deckAPlaying,
-                deckABpm = deckABpm,
-                deckBPosMs = deckBPosMs,
-                deckBDurationMs = deckBDurationMs,
-                deckBPlaying = deckBPlaying,
-                deckBBpm = deckBBpm,
-            )
-
-            // Crossfader Volume Readouts
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "A: $percentA%",
-                    color = NothingThemeTokens.MutedText,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                )
-                Text(
-                    text = if (curve == CrossfaderCurve.SMOOTH) "EQUAL POWER" else "SCRATCH CUT",
-                    color = NothingThemeTokens.MutedText.copy(alpha = 0.60f),
-                    fontSize = 8.5.sp,
-                    letterSpacing = 0.5.sp,
-                )
-                Text(
-                    text = "B: $percentB%",
-                    color = NothingThemeTokens.MutedText,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-
-            // Master Dual-Deck Hardware Crossfader with Nothing Red Center Detent
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-            ) {
-                NothingHardwareFader(
-                    value = crossfader,
-                    onValueChange = onCrossfaderChange,
-                    valueRange = 0f..1f,
-                    centerDetent = 0.5f,
-                    detentSnapThreshold = 0.028f,
-                    trackHeightDp = 18.dp,
-                    capWidthDp = 26.dp,
-                    capHeightDp = 22.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        Text(
+            text = label,
+            color = when {
+                !enabled -> NothingThemeTokens.MutedText.copy(alpha = 0.45f)
+                active -> activeColor
+                else -> NothingThemeTokens.White
+            },
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
+private fun formatFilterLabel(value: Float): String = when {
+    abs(value) < 0.05f -> "OFF"
+    value < 0f -> "LPF ${(abs(value) * 100f).roundToInt()}%"
+    else -> "HPF ${(value * 100f).roundToInt()}%"
+}
+
 /**
- * Visual & Acoustic DJ Turntable styled in Nothing OS hardware language:
- * - Outer machined aluminum rim with dual precision chamfer rings
- * - Pitch-black matte vinyl disk with micro-grooves
- * - Center rotating record sleeve label with high-contrast Nothing Red metallic spindle
- * - Polar angular touch tracking driving smooth, silent timeline scrubbing.
+ * Interactive vinyl turntable with glowing color-coded progress arc and polar touch scrubbing.
  */
 @Composable
 private fun NothingTurntable(
     thumbnailUrl: String?,
     isPlaying: Boolean,
     isDeckA: Boolean,
+    accentColor: Color,
+    progress: Float,
     onScrub: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1772,11 +1843,6 @@ private fun NothingTurntable(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .border(
-                1.5.dp,
-                if (isDragging) NothingThemeTokens.Red else NothingThemeTokens.Border,
-                CircleShape,
-            )
             .background(NothingThemeTokens.Black)
             .pointerInput(isDeckA) {
                 detectDragGestures(
@@ -1819,16 +1885,12 @@ private fun NothingTurntable(
                         lastAngleRad = currentAngleRad
                         lastEventTimeMs = now
 
-                        // Haptic tick on every 14 degrees of physical rotation
                         if (abs(rotationAngle - lastHapticTickAngle) >= 14.0f) {
                             haptics.play(Haptic.Tick)
                             lastHapticTickAngle = rotationAngle
                         }
 
-                        // Trigger realistic vinyl scratch sound
                         DjBridge.current.onPlatterScratch(isDeckA, normalizedVelocity, isForward)
-
-                        // Scrub timeline position
                         val scrubDeltaMs = (deltaAngleDeg * 18.0f).toLong()
                         onScrub(scrubDeltaMs)
                     },
@@ -1836,49 +1898,57 @@ private fun NothingTurntable(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Vinyl micro-grooves and rim chamfer canvas
+        // Outer progress ring (stationary)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 2.5.dp.toPx()
+            drawArc(
+                color = NothingThemeTokens.BorderSubtle,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(stroke / 2f, stroke / 2f),
+                size = Size(size.width - stroke, size.height - stroke),
+                style = Stroke(width = stroke),
+            )
+            if (progress > 0f) {
+                drawArc(
+                    color = if (isDragging) NothingThemeTokens.White else accentColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+
+        // Vinyl micro-grooves
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(4.dp)
                 .graphicsLayer { rotationZ = rotationAngle },
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension / 2f
-
-            // Outer aluminum rim line
-            drawCircle(
-                color = Color.White.copy(alpha = 0.22f),
-                radius = radius - 1.dp.toPx(),
-                center = center,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-
-            // Inner rim chamfer ring
-            drawCircle(
-                color = Color.White.copy(alpha = 0.10f),
-                radius = radius - 3.5.dp.toPx(),
-                center = center,
-                style = Stroke(width = 0.8.dp.toPx()),
-            )
-
-            // Concentric Vinyl Micro-Grooves
-            val grooveColor = Color.White.copy(alpha = 0.05f)
-            for (step in 1..6) {
+            val grooveColor = Color.White.copy(alpha = 0.06f)
+            for (step in 1..5) {
                 drawCircle(
                     color = grooveColor,
-                    radius = radius * (0.44f + step * 0.08f),
+                    radius = radius * (0.48f + step * 0.09f),
                     center = center,
                     style = Stroke(width = 0.8.dp.toPx()),
                 )
             }
         }
 
-        // Center Album Art Record Label
+        // Rotating album art center disc
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .border(1.dp, NothingThemeTokens.Border, CircleShape)
+                .border(1.dp, accentColor.copy(alpha = 0.5f), CircleShape)
                 .graphicsLayer { rotationZ = rotationAngle },
             contentAlignment = Alignment.Center,
         ) {
@@ -1888,20 +1958,19 @@ private fun NothingTurntable(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Center spindle metallic disc with Nothing Red core
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF222228))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.4f), CircleShape),
+                    .background(Color(0xFF1A1A20))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(3.dp)
+                        .size(3.5.dp)
                         .clip(CircleShape)
-                        .background(NothingThemeTokens.Red),
+                        .background(accentColor),
                 )
             }
         }
@@ -1909,8 +1978,7 @@ private fun NothingTurntable(
 }
 
 /**
- * Sleek Nothing OS linear timeline progress scrubber with drag-to-seek,
- * hot cue pins (H1, H2, H3), active loop span indicator, and live elapsed/remaining countdown readouts.
+ * Clean linear timeline progress scrubber with hot cue pins, loop highlight, and single crisp timestamp row.
  */
 @Composable
 private fun DjTimelineScrubber(
@@ -1919,6 +1987,7 @@ private fun DjTimelineScrubber(
     hotCues: List<Long?>,
     loopBeats: Int?,
     bpm: Int,
+    accentColor: Color,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1933,13 +2002,12 @@ private fun DjTimelineScrubber(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(18.dp)
+                .height(20.dp)
                 .pointerInput(safeDur) {
                     detectTapGestures { offset ->
                         val f = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        val target = (f * safeDur).toLong()
                         haptics.play(Haptic.Select)
-                        onSeek(target)
+                        onSeek((f * safeDur).toLong())
                     }
                 }
                 .pointerInput(safeDur) {
@@ -1950,14 +2018,11 @@ private fun DjTimelineScrubber(
                             haptics.play(Haptic.Select)
                         },
                         onDragEnd = {
-                            val target = (dragFraction * safeDur).toLong()
-                            onSeek(target)
+                            onSeek((dragFraction * safeDur).toLong())
                             isDragging = false
                             haptics.play(Haptic.Tick)
                         },
-                        onDragCancel = {
-                            isDragging = false
-                        },
+                        onDragCancel = { isDragging = false },
                         onDrag = { change, _ ->
                             change.consume()
                             dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -1968,87 +2033,83 @@ private fun DjTimelineScrubber(
         ) {
             Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
                 val railY = size.height / 2f
-                val strokeW = 3.dp.toPx()
+                val strokeW = 3.5.dp.toPx()
 
-                // Background Rail
                 drawLine(
                     color = NothingThemeTokens.BorderSubtle,
                     start = Offset(0f, railY),
                     end = Offset(size.width, railY),
                     strokeWidth = strokeW,
+                    cap = StrokeCap.Round,
                 )
 
-                // Loop Span Highlight (if active)
                 if (loopBeats != null && bpm > 0) {
                     val beatMs = 60_000L / bpm
                     val loopDur = loopBeats * beatMs
                     val loopStartX = (positionMs.toFloat() / safeDur).coerceIn(0f, 1f) * size.width
                     val loopEndX = ((positionMs + loopDur).toFloat() / safeDur).coerceIn(0f, 1f) * size.width
                     drawLine(
-                        color = NothingThemeTokens.Red.copy(alpha = 0.6f),
+                        color = accentColor.copy(alpha = 0.5f),
                         start = Offset(loopStartX, railY),
                         end = Offset(loopEndX, railY),
-                        strokeWidth = strokeW + 2f,
+                        strokeWidth = strokeW + 3f,
                     )
                 }
 
-                // Progress Active Fill
                 val progressX = currentFraction * size.width
                 if (progressX > 0f) {
                     drawLine(
-                        color = NothingThemeTokens.White,
+                        color = accentColor,
                         start = Offset(0f, railY),
                         end = Offset(progressX, railY),
                         strokeWidth = strokeW,
+                        cap = StrokeCap.Round,
                     )
                 }
 
-                // Hot Cue Markers (H1, H2, H3)
                 hotCues.forEach { cueMs ->
                     if (cueMs != null && cueMs in 0..safeDur) {
                         val cueX = (cueMs.toFloat() / safeDur).coerceIn(0f, 1f) * size.width
                         drawLine(
-                            color = NothingThemeTokens.Red,
+                            color = NothingThemeTokens.White,
                             start = Offset(cueX, railY - 5.dp.toPx()),
                             end = Offset(cueX, railY + 5.dp.toPx()),
-                            strokeWidth = 1.5.dp.toPx(),
+                            strokeWidth = 1.8.dp.toPx(),
                         )
                     }
                 }
 
-                // Playhead Thumb
                 drawCircle(
                     color = NothingThemeTokens.White,
                     radius = if (isDragging) 6.dp.toPx() else 4.5.dp.toPx(),
                     center = Offset(progressX, railY),
                 )
                 drawCircle(
-                    color = NothingThemeTokens.Red,
+                    color = accentColor,
                     radius = if (isDragging) 3.5.dp.toPx() else 2.5.dp.toPx(),
                     center = Offset(progressX, railY),
                 )
             }
         }
 
-        // Time Readouts (Elapsed on Left, Remaining Countdown on Right)
         val displayPos = if (isDragging) (dragFraction * safeDur).toLong() else positionMs
         val posSec = displayPos / 1000L
         val remSec = ((safeDur - displayPos).coerceAtLeast(0L)) / 1000L
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = String.format("%d:%02d", posSec / 60, posSec % 60),
-                color = if (isDragging) NothingThemeTokens.Red else NothingThemeTokens.White,
-                fontSize = 9.sp,
+                text = formatDeckTime(posSec),
+                color = if (isDragging) accentColor else NothingThemeTokens.White,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
             )
             Text(
-                text = String.format("-%d:%02d", remSec / 60, remSec % 60),
+                text = formatDeckTime(remSec, negative = true),
                 color = NothingThemeTokens.MutedText,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = FontFamily.Monospace,
             )
@@ -2057,9 +2118,7 @@ private fun DjTimelineScrubber(
 }
 
 /**
- * DJ Setlist and Universal Search modal styled with Nothing OS card surfaces.
- * Features live debounced YouTube Music search, Camelot harmonic key compatibility,
- * and authentic AuraMusic queue reordering and track removal.
+ * DJ Setlist and Universal Search modal with harmonic key compatibility and deck-colored load buttons.
  */
 @Composable
 private fun DjQueueAndSearchModal(
@@ -2085,12 +2144,10 @@ private fun DjQueueAndSearchModal(
     var retryTrigger by remember { mutableIntStateOf(0) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
 
-    // Harmonic profile for Deck A
     val profileA = remember(currentSongA?.videoId) {
         currentSongA?.let { AuraNeuralDjEngine.analyzeSong(it) }
     }
 
-    // Trigger debounced online search
     LaunchedEffect(searchQuery, retryTrigger) {
         val q = searchQuery.trim()
         if (q.isBlank()) {
@@ -2107,14 +2164,13 @@ private fun DjQueueAndSearchModal(
             try {
                 val res = YtMusicRepository.search(q, SearchFilter.SONGS)
                 if (res.isSuccess) {
-                    val songs = res.getOrNull().orEmpty().mapNotNull { item ->
+                    searchResults = res.getOrNull().orEmpty().mapNotNull { item ->
                         when (item) {
                             is SearchResult.Track -> item.song
                             is SearchResult.TopTrack -> item.song
                             else -> null
                         }
                     }
-                    searchResults = songs
                 } else {
                     searchError = res.exceptionOrNull()?.message ?: "Search failed"
                 }
@@ -2143,7 +2199,6 @@ private fun DjQueueAndSearchModal(
                     .fillMaxSize()
                     .padding(14.dp),
             ) {
-                // Header with Target Deck Toggle and Close Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2152,11 +2207,10 @@ private fun DjQueueAndSearchModal(
                     Text(
                         text = "DJ QUEUE & SEARCH",
                         color = NothingThemeTokens.White,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
                     )
-
                     CircleGlyph(
                         icon = Icons.Rounded.Close,
                         contentDescription = "Close",
@@ -2166,13 +2220,12 @@ private fun DjQueueAndSearchModal(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Target Deck Selector Pills
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     NothingPill(
-                        text = "TARGET: DECK A",
+                        text = "LOAD TO DECK A",
                         onClick = {
                             haptics.play(Haptic.Select)
                             onTargetDeckChange(DjDeckTarget.DECK_A)
@@ -2181,7 +2234,7 @@ private fun DjQueueAndSearchModal(
                         modifier = Modifier.weight(1f),
                     )
                     NothingPill(
-                        text = "TARGET: DECK B",
+                        text = "LOAD TO DECK B",
                         onClick = {
                             haptics.play(Haptic.Select)
                             onTargetDeckChange(DjDeckTarget.DECK_B)
@@ -2193,7 +2246,6 @@ private fun DjQueueAndSearchModal(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Search Bar in Nothing OS Surface
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2220,7 +2272,7 @@ private fun DjQueueAndSearchModal(
                             fontWeight = FontWeight.Medium,
                         ),
                         singleLine = true,
-                        cursorBrush = SolidColor(NothingThemeTokens.Red),
+                        cursorBrush = SolidColor(DeckAAccent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         decorationBox = { innerTextField ->
@@ -2258,9 +2310,7 @@ private fun DjQueueAndSearchModal(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Content: Either Search Results OR Live Queue with Drag Reordering
                 if (searchQuery.isNotBlank()) {
-                    // Search Mode
                     if (isSearching) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
@@ -2278,7 +2328,7 @@ private fun DjQueueAndSearchModal(
                         ) {
                             Text(
                                 text = searchError ?: "Search failed",
-                                color = NothingThemeTokens.Red,
+                                color = DeckBAccent,
                                 fontSize = 12.sp,
                             )
                             Spacer(Modifier.height(8.dp))
@@ -2347,7 +2397,6 @@ private fun DjQueueAndSearchModal(
                                     }
                                     Spacer(Modifier.width(6.dp))
 
-                                    // Key & Harmonic Badges
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
                                             text = "${songProfile.bpm} BPM | ${songProfile.key}",
@@ -2361,59 +2410,60 @@ private fun DjQueueAndSearchModal(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(if (isGood) NothingThemeTokens.Surface else NothingThemeTokens.SurfaceElevated)
-                                                .border(0.5.dp, if (isGood) NothingThemeTokens.Red else NothingThemeTokens.Border, RoundedCornerShape(4.dp))
+                                                .background(NothingThemeTokens.Surface)
+                                                .border(
+                                                    0.5.dp,
+                                                    if (isGood) Color(0xFF10B981) else NothingThemeTokens.Border,
+                                                    RoundedCornerShape(4.dp),
+                                                )
                                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                                         ) {
                                             Text(
                                                 text = relationship.label,
-                                                color = if (isGood) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-                                                fontSize = 7.5.sp,
+                                                color = if (isGood) Color(0xFF10B981) else NothingThemeTokens.MutedText,
+                                                fontSize = 8.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                letterSpacing = 0.5.sp,
                                             )
                                         }
                                     }
 
                                     Spacer(Modifier.width(6.dp))
 
-                                    // Load Buttons
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(if (targetDeck == DjDeckTarget.DECK_A) NothingThemeTokens.Red else NothingThemeTokens.Surface)
-                                                .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(6.dp))
+                                                .background(if (targetDeck == DjDeckTarget.DECK_A) DeckAAccent else NothingThemeTokens.Surface)
+                                                .border(1.dp, DeckAAccent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                                                 .clickable {
                                                     haptics.play(Haptic.Select)
                                                     onSelectSongA(s)
                                                 }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                .padding(horizontal = 8.dp, vertical = 5.dp),
                                         ) {
                                             Text(
                                                 text = "A",
-                                                color = NothingThemeTokens.White,
+                                                color = if (targetDeck == DjDeckTarget.DECK_A) NothingThemeTokens.Black else DeckAAccent,
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                             )
                                         }
-
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(if (targetDeck == DjDeckTarget.DECK_B) NothingThemeTokens.Red else NothingThemeTokens.Surface)
-                                                .border(1.dp, NothingThemeTokens.Border, RoundedCornerShape(6.dp))
+                                                .background(if (targetDeck == DjDeckTarget.DECK_B) DeckBAccent else NothingThemeTokens.Surface)
+                                                .border(1.dp, DeckBAccent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                                                 .clickable {
                                                     haptics.play(Haptic.Select)
                                                     onSelectSongB(s)
                                                 }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                .padding(horizontal = 8.dp, vertical = 5.dp),
                                         ) {
                                             Text(
                                                 text = "B",
-                                                color = NothingThemeTokens.White,
+                                                color = if (targetDeck == DjDeckTarget.DECK_B) NothingThemeTokens.Black else DeckBAccent,
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                             )
                                         }
                                     }
@@ -2430,16 +2480,14 @@ private fun DjQueueAndSearchModal(
                             "q_${song.videoId}#$seen"
                         }
                     }
-                    // Queue Mode (Native Aura App Queue Style)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        // Section: Deck A Master
                         item(key = "section_deck_a") {
                             Text(
                                 text = "DECK A (MASTER)",
-                                color = NothingThemeTokens.MutedText,
+                                color = DeckAAccent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
@@ -2454,14 +2502,14 @@ private fun DjQueueAndSearchModal(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(NothingThemeTokens.SurfaceElevated)
-                                        .border(1.dp, NothingThemeTokens.Red.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                        .border(1.dp, DeckAAccent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                                         .padding(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.GraphicEq,
                                         contentDescription = "Playing",
-                                        tint = NothingThemeTokens.Red,
+                                        tint = DeckAAccent,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(8.dp))
@@ -2496,11 +2544,10 @@ private fun DjQueueAndSearchModal(
                             }
                         }
 
-                        // Section: Deck B Standby
                         item(key = "section_deck_b") {
                             Text(
                                 text = "DECK B (STANDBY)",
-                                color = NothingThemeTokens.MutedText,
+                                color = DeckBAccent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
@@ -2515,7 +2562,7 @@ private fun DjQueueAndSearchModal(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(NothingThemeTokens.SurfaceElevated)
-                                        .border(1.dp, NothingThemeTokens.BorderSubtle, RoundedCornerShape(12.dp))
+                                        .border(1.dp, DeckBAccent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                                         .padding(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -2523,12 +2570,12 @@ private fun DjQueueAndSearchModal(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(NothingThemeTokens.Surface)
-                                            .border(0.5.dp, NothingThemeTokens.Border, RoundedCornerShape(4.dp))
+                                            .border(0.5.dp, DeckBAccent.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                                             .padding(horizontal = 4.dp, vertical = 2.dp),
                                     ) {
                                         Text(
                                             text = "CUE",
-                                            color = NothingThemeTokens.White,
+                                            color = DeckBAccent,
                                             fontSize = 8.5.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
@@ -2565,7 +2612,6 @@ private fun DjQueueAndSearchModal(
                             }
                         }
 
-                        // Section: Upcoming DJ Setlist
                         item(key = "section_queue") {
                             Row(
                                 modifier = Modifier
@@ -2637,22 +2683,15 @@ private fun DjQueueAndSearchModal(
                                         .padding(horizontal = 6.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    // Drag Reorder Handle
                                     Box(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(CircleShape)
                                             .pointerInput(Unit) {
                                                 detectDragGestures(
-                                                    onDragStart = {
-                                                        haptics.play(Haptic.Select)
-                                                    },
-                                                    onDragEnd = {
-                                                        dragOffsetY = 0f
-                                                    },
-                                                    onDragCancel = {
-                                                        dragOffsetY = 0f
-                                                    },
+                                                    onDragStart = { haptics.play(Haptic.Select) },
+                                                    onDragEnd = { dragOffsetY = 0f },
+                                                    onDragCancel = { dragOffsetY = 0f },
                                                     onDrag = { change, dragAmount ->
                                                         change.consume()
                                                         dragOffsetY += dragAmount.y
@@ -2717,7 +2756,6 @@ private fun DjQueueAndSearchModal(
 
                                     Spacer(Modifier.width(6.dp))
 
-                                    // Key & Match Badge
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
                                             text = "${songProfile.bpm} BPM | ${songProfile.key}",
@@ -2731,14 +2769,18 @@ private fun DjQueueAndSearchModal(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(if (isGood) NothingThemeTokens.Surface else NothingThemeTokens.SurfaceElevated)
-                                                .border(0.5.dp, if (isGood) NothingThemeTokens.Red else NothingThemeTokens.Border, RoundedCornerShape(4.dp))
+                                                .background(NothingThemeTokens.Surface)
+                                                .border(
+                                                    0.5.dp,
+                                                    if (isGood) Color(0xFF10B981) else NothingThemeTokens.Border,
+                                                    RoundedCornerShape(4.dp),
+                                                )
                                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                                         ) {
                                             Text(
                                                 text = relationship.label,
-                                                color = if (isGood) NothingThemeTokens.Red else NothingThemeTokens.MutedText,
-                                                fontSize = 7.sp,
+                                                color = if (isGood) Color(0xFF10B981) else NothingThemeTokens.MutedText,
+                                                fontSize = 7.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                             )
                                         }
@@ -2746,39 +2788,37 @@ private fun DjQueueAndSearchModal(
 
                                     Spacer(Modifier.width(6.dp))
 
-                                    // Quick Load Pills
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .clip(RoundedCornerShape(5.dp))
                                                 .background(NothingThemeTokens.Surface)
-                                                .border(0.8.dp, NothingThemeTokens.Border, RoundedCornerShape(4.dp))
+                                                .border(0.8.dp, DeckAAccent.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
                                                 .clickable {
                                                     haptics.play(Haptic.Select)
                                                     onSelectSongA(s)
                                                 }
-                                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
                                         ) {
-                                            Text("A", color = NothingThemeTokens.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("A", color = DeckAAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .clip(RoundedCornerShape(5.dp))
                                                 .background(NothingThemeTokens.Surface)
-                                                .border(0.8.dp, NothingThemeTokens.Border, RoundedCornerShape(4.dp))
+                                                .border(0.8.dp, DeckBAccent.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
                                                 .clickable {
                                                     haptics.play(Haptic.Select)
                                                     onSelectSongB(s)
                                                 }
-                                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
                                         ) {
-                                            Text("B", color = NothingThemeTokens.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("B", color = DeckBAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
 
                                     Spacer(Modifier.width(4.dp))
 
-                                    // Delete / Remove Item from Queue
                                     Box(
                                         modifier = Modifier
                                             .size(24.dp)

@@ -235,6 +235,10 @@ fun SettingsScreen(
     // which caches the codec-list walk for the life of the process.
     val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
+    val adaptiveOutputAudio by AppSettings.adaptiveOutputAudio.collectAsStateWithLifecycle()
+    val adaptiveOutputOverride by AppSettings.adaptiveOutputOverride.collectAsStateWithLifecycle()
+    val bitPerfectMode by AppSettings.bitPerfectMode.collectAsStateWithLifecycle()
+    val autoSeasonalIcons by AppSettings.autoSeasonalIcons.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -886,20 +890,85 @@ fun SettingsScreen(
                     trailing = {
                         Switch(
                             checked = spatialAudio,
-                            onCheckedChange = AppSettings::setSpatialAudio,
+                            onCheckedChange = { enabled ->
+                                AppSettings.setSpatialAudio(enabled)
+                                if (enabled) com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("spatial_audio")
+                            },
                             colors = SwitchDefaults.colors(
                                 checkedTrackColor = MaterialTheme.colorScheme.primary,
                                 checkedBorderColor = MaterialTheme.colorScheme.primary,
                             ),
                         )
                     },
-                    onClick = { AppSettings.setSpatialAudio(!spatialAudio) },
+                    onClick = {
+                        val next = !spatialAudio
+                        AppSettings.setSpatialAudio(next)
+                        if (next) com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("spatial_audio")
+                    },
                 )
             }
             // The system panel is not listed here as well. A device with a
             // Dolby or Dirac panel has something BitChord cannot reproduce and
             // keeps its row — but one level in, at the foot of the equaliser
             // screen, rather than as a second equaliser entry alongside ours.
+            val adaptiveOutputTitle = stringResource(R.string.adaptive_output_audio)
+            val resolvedAdaptive = com.music.bitchord.playback.audio.AdaptiveAudioClassifier.resolve(
+                enabled = adaptiveOutputAudio,
+                overrideMode = adaptiveOutputOverride,
+                routeKind = outputStatus.routeKind,
+                deviceName = outputStatus.deviceName,
+                bluetoothCodec = outputStatus.bluetoothTelemetry?.codecName,
+                isBitPerfectActive = bitPerfectMode != com.music.bitchord.data.settings.BitPerfectMode.OFF,
+            )
+            row(adaptiveOutputTitle, "car", "buds", "earbuds", "bluetooth", "clarity", "punch", "bass") {
+                SettingsRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = adaptiveOutputTitle,
+                    subtitle = if (bitPerfectMode != com.music.bitchord.data.settings.BitPerfectMode.OFF) {
+                        "Paused while Bit-Perfect DAC mode is active"
+                    } else if (!adaptiveOutputAudio) {
+                        stringResource(R.string.adaptive_output_audio_subtitle)
+                    } else {
+                        "Active: ${resolvedAdaptive.profile.displayName} (${outputStatus.deviceName})"
+                    },
+                    trailing = {
+                        Switch(
+                            checked = adaptiveOutputAudio,
+                            onCheckedChange = { enabled ->
+                                AppSettings.setAdaptiveOutputAudio(enabled)
+                                if (enabled) com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("adaptive_dsp")
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                checkedBorderColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    },
+                    onClick = {
+                        val next = !adaptiveOutputAudio
+                        AppSettings.setAdaptiveOutputAudio(next)
+                        if (next) com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("adaptive_dsp")
+                    },
+                )
+                if (adaptiveOutputAudio && bitPerfectMode == com.music.bitchord.data.settings.BitPerfectMode.OFF) {
+                    val chipModes = listOf(
+                        com.music.bitchord.playback.audio.AdaptiveOutputOverride.AUTO to "Auto",
+                        com.music.bitchord.playback.audio.AdaptiveOutputOverride.CAR to "Car",
+                        com.music.bitchord.playback.audio.AdaptiveOutputOverride.TWS_EARBUDS to "Buds",
+                        com.music.bitchord.playback.audio.AdaptiveOutputOverride.WIRED_STUDIO to "Studio",
+                        com.music.bitchord.playback.audio.AdaptiveOutputOverride.SPEAKER to "Speaker",
+                    )
+                    SegmentedControl(
+                        options = chipModes.map { it.second },
+                        selectedIndex = chipModes.indexOfFirst { it.first == adaptiveOutputOverride }.coerceAtLeast(0),
+                        onSelect = {
+                            AppSettings.setAdaptiveOutputOverride(chipModes[it].first)
+                            com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("adaptive_dsp")
+                        },
+                        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+            }
             val equalizerTitle = stringResource(R.string.equalizer)
             row(equalizerTitle, "eq", "bass", "treble") {
                 SettingsRow(
@@ -1146,6 +1215,9 @@ fun SettingsScreen(
                                     if (!isSelected) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         AppIconManager.setAppIcon(context, icon)
+                                        if (icon.isSeasonal) {
+                                            com.music.bitchord.data.telemetry.AuraAnalytics.trackFeatureUsed("seasonal_icon")
+                                        }
                                         Toast.makeText(
                                             context,
                                             context.getString(R.string.app_icon_updated, context.getString(icon.titleRes)),
@@ -1164,7 +1236,7 @@ fun SettingsScreen(
                                     contentDescription = stringResource(icon.titleRes),
                                     modifier = Modifier
                                         .size(54.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
+                                        .clip(if (icon.isRoundOnly) CircleShape else RoundedCornerShape(14.dp)),
                                     contentScale = ContentScale.Crop,
                                 )
                                 if (isSelected) {
@@ -1196,6 +1268,16 @@ fun SettingsScreen(
                         }
                     }
                 }
+                SettingsSubRow(
+                    title = stringResource(R.string.auto_seasonal_icons),
+                    subtitle = stringResource(R.string.auto_seasonal_icons_subtitle),
+                    checked = autoSeasonalIcons,
+                    onCheckedChange = { enabled ->
+                        AppSettings.setAutoSeasonalIcons(enabled)
+                        AppIconManager.syncSeasonalIconIfNeeded(context)
+                    },
+                    badge = if (AppIconManager.currentSeasonalIcon() != null) "Active" else null,
+                )
             }
             val nothingOsTitle = stringResource(R.string.nothing_os_mode)
             row(nothingOsTitle, "nothing", "glyph", "oled", "pitch black") {
