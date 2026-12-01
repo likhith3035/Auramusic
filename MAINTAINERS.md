@@ -15,11 +15,3 @@ This document lists the maintainers responsible for AuraMusic.
 ## Responsibilities
 
 Maintainers oversee project direction, repository maintenance, review and merging of contributions, and release management.
-
-## Contributors
-
-This list includes contributors across AuraMusic and its open-source lineage:
-
-<!-- BEGIN CONTRIBUTORS -->
-- [@likhith3035](https://github.com/likhith3035)
-<!-- END CONTRIBUTORS -->
