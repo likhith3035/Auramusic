@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
@@ -98,6 +99,7 @@ import com.music.bitchord.data.telemetry.AuraTelemetryClient
 import com.music.bitchord.data.telemetry.AuraTelemetryRepository
 import com.music.bitchord.data.telemetry.DailyHistoryItem
 import com.music.bitchord.data.telemetry.GitHubDownloadsSummary
+import com.music.bitchord.data.telemetry.ListenerNameEntry
 import com.music.bitchord.data.telemetry.LiveNetworkPulse
 import com.music.bitchord.data.telemetry.TelemetryStats
 import kotlinx.coroutines.delay
@@ -345,6 +347,11 @@ fun AuraTelemetryPulseSheet(
                     uriHandler.openUri(dashboardUrl)
                 },
             )
+
+            Spacer(Modifier.height(16.dp))
+
+            // Recent Entered Listener Names & Timestamps (PostHog Personal Read Key, stored on this phone only)
+            RecentListenersCard(status = analyticsStatus)
 
             Spacer(Modifier.height(16.dp))
 
@@ -1013,6 +1020,343 @@ private fun PostHogAnalyticsCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RecentListenersCard(
+    status: AnalyticsConnectionStatus,
+) {
+    val scope = rememberCoroutineScope()
+    var entries by remember { mutableStateOf<List<ListenerNameEntry>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var showReadKeyEditor by remember { mutableStateOf(!status.hasReadKey) }
+    var personalKeyInput by remember { mutableStateOf("") }
+    var projectIdInput by remember(status.readProjectId) { mutableStateOf(status.readProjectId) }
+    var isSaving by remember { mutableStateOf(false) }
+    var setupMessage by remember { mutableStateOf<String?>(null) }
+    var setupError by remember { mutableStateOf(false) }
+
+    fun refreshNames() {
+        if (!status.hasReadKey) return
+        scope.launch {
+            isLoading = true
+            loadError = null
+            AuraAnalytics.fetchRecentListenerNames(limit = 30).fold(
+                onSuccess = { list ->
+                    entries = list
+                    isLoading = false
+                },
+                onFailure = { err ->
+                    isLoading = false
+                    loadError = err.message ?: "Could not load listener names"
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(status.hasReadKey) {
+        if (status.hasReadKey) {
+            showReadKeyEditor = false
+            refreshNames()
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+        border = BorderStroke(
+            1.dp,
+            if (status.hasReadKey) {
+                Color(0xFF38BDF8).copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = if (status.hasReadKey) Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Listener Names & Time",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = (if (status.hasReadKey) Color(0xFF10B981) else Color(0xFFF59E0B)).copy(alpha = 0.15f),
+                    ) {
+                        Text(
+                            text = if (status.hasReadKey) "${entries.size} FOUND" else "ADMIN KEY",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (status.hasReadKey) Color(0xFF10B981) else Color(0xFFF59E0B),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            fontSize = 10.sp,
+                        )
+                    }
+                    if (status.hasReadKey) {
+                        IconButton(
+                            onClick = { refreshNames() },
+                            enabled = !isLoading,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh listener names",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            if (status.hasReadKey) {
+                Text(
+                    text = "Project ${status.readProjectId} · Device read key ${status.readKeyMasked}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+
+                when {
+                    isLoading && entries.isEmpty() -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    loadError != null -> {
+                        Text(
+                            text = loadError ?: "Query error",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    entries.isEmpty() -> {
+                        Text(
+                            text = "No entered listener names in the last 30 days yet. New installs entering a name will appear here with timestamps.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    else -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            entries.take(15).forEach { entry ->
+                                ListenerNameRow(entry = entry)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = { showReadKeyEditor = !showReadKeyEditor },
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(
+                        text = if (showReadKeyEditor) "Hide Device Key" else "Manage Device Read Key",
+                        fontSize = 11.sp,
+                    )
+                }
+            } else {
+                Text(
+                    text = "Public builds never ship a read key. Paste a PostHog Personal API Key (phx_..., query:read) strictly on this admin device to view names + exact timestamps right inside AuraMusic.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+
+            AnimatedVisibility(visible = showReadKeyEditor) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = personalKeyInput,
+                        onValueChange = { personalKeyInput = it },
+                        label = { Text("PostHog Personal Key (phx_...)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = projectIdInput,
+                        onValueChange = { projectIdInput = it },
+                        label = { Text("Project ID (optional — auto-detected)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    isSaving = true
+                                    setupMessage = null
+                                    AuraAnalytics.saveAndVerifyReadConfig(
+                                        personalKey = personalKeyInput,
+                                        host = status.host,
+                                        projectIdOverride = projectIdInput,
+                                    ).fold(
+                                        onSuccess = { pid ->
+                                            isSaving = false
+                                            setupError = false
+                                            setupMessage = "Connected to Project $pid on this device."
+                                            personalKeyInput = ""
+                                            refreshNames()
+                                        },
+                                        onFailure = { err ->
+                                            isSaving = false
+                                            setupError = true
+                                            setupMessage = err.message ?: "Verification failed"
+                                        },
+                                    )
+                                }
+                            },
+                            enabled = !isSaving && personalKeyInput.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                text = if (isSaving) "Verifying..." else "Connect Read Feed",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        if (status.hasReadKey) {
+                            TextButton(
+                                onClick = {
+                                    AuraAnalytics.clearReadConfig()
+                                    entries = emptyList()
+                                    setupError = false
+                                    setupMessage = "Removed local read key."
+                                },
+                            ) {
+                                Text("Clear", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+
+                    setupMessage?.let { msg ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (setupError) MaterialTheme.colorScheme.error else Color(0xFF10B981),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenerNameRow(entry: ListenerNameEntry) {
+    val formattedTime = remember(entry.timestampIso) {
+        formatIsoTimestampLocal(entry.timestampIso)
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF38BDF8).copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = entry.name.firstOrNull()?.uppercaseChar()?.toString() ?: "A",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF38BDF8),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${entry.platform} · v${entry.appVersion} · #${entry.distinctIdShort}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp,
+                )
+            }
+            Text(
+                text = formattedTime,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp,
+                textAlign = TextAlign.End,
+            )
+        }
+    }
+}
+
+private fun formatIsoTimestampLocal(iso: String): String {
+    if (iso.isBlank()) return "—"
+    return try {
+        val instant = java.time.Instant.parse(iso)
+        val formatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
+        formatter.format(Date.from(instant))
+    } catch (_: Exception) {
+        iso.take(16).replace('T', ' ')
     }
 }
 

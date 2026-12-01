@@ -233,4 +233,49 @@ class AuraAnalyticsTest {
         assertEquals(9L, snapshot.githubDownloadsResult.getOrThrow().desktopDownloads)
         assertTrue(snapshot.dailyHeartbeatResult.isFailure)
     }
+
+    @Test
+    fun listenerNamedAndReadQueryParseNamesWithTimestamps() = runBlocking {
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path == "/batch/" -> MockResponse().setResponseCode(200).setBody("""{"status":1}""")
+                    path == "/api/projects/" -> MockResponse().setResponseCode(200).setBody(
+                        """{"results":[{"id":12345,"name":"AuraMusic"}]}""",
+                    )
+                    path.startsWith("/api/projects/12345/events/") -> MockResponse().setResponseCode(200).setBody(
+                        """{"results":[{"timestamp":"2026-12-01T16:40:00Z","distinct_id":"abcd1234efgh","properties":{"listener_name":"Kamil","app_version":"3.4.1","platform":"Android","source":"onboarding"}},{"timestamp":"2026-12-01T16:30:00Z","distinct_id":"wxyz9876ijkl","properties":{"listener_name":"Rohan","app_version":"3.4.1","platform":"Desktop","source":"onboarding"}}]}""",
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        AuraAnalytics.init(
+            directory = tempDir,
+            buildPosthogApiKey = "phc_test_project_key_123456",
+            buildPosthogHost = baseUrl,
+            version = "3.4.1",
+            platform = "Android",
+            distinctIdProvider = { "anon-listener-1" },
+        )
+
+        AuraAnalytics.trackListenerNamed("  Kamil  ")
+        AuraAnalytics.trackOnboardingChoice("signed_in")
+        assertTrue(AuraAnalytics.flushNow())
+
+        val verified = AuraAnalytics.saveAndVerifyReadConfig("phx_personal_read_key_1234", baseUrl)
+        assertTrue(verified.isSuccess)
+        assertEquals("12345", verified.getOrThrow())
+        assertTrue(AuraAnalytics.status.value.hasReadKey)
+
+        val entries = AuraAnalytics.fetchRecentListenerNames().getOrThrow()
+        assertEquals(2, entries.size)
+        assertEquals("Kamil", entries[0].name)
+        assertEquals("2026-12-01T16:40:00Z", entries[0].timestampIso)
+        assertEquals("Rohan", entries[1].name)
+        assertEquals("Desktop", entries[1].platform)
+    }
 }

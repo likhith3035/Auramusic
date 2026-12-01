@@ -18,7 +18,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -46,6 +49,18 @@ data class AnalyticsConnectionStatus(
     val lastHttpCode: Int? = null,
     val lastError: String? = null,
     val lastSuccessAtMs: Long? = null,
+    val hasReadKey: Boolean = false,
+    val readProjectId: String = "",
+    val readKeyMasked: String = "",
+)
+
+data class ListenerNameEntry(
+    val name: String,
+    val timestampIso: String,
+    val appVersion: String,
+    val platform: String,
+    val distinctIdShort: String,
+    val source: String,
 )
 
 /**
@@ -60,6 +75,7 @@ object AuraAnalytics {
     private const val LIB_NAME = "auramusic-kmp"
     private const val QUEUE_FILE_NAME = "aura_analytics_queue.jsonl"
     private const val CONFIG_FILE_NAME = "aura_posthog_config.properties"
+    private const val READ_CONFIG_FILE_NAME = "aura_posthog_read_config.properties"
     private const val INSTALLED_MARKER_NAME = "aura_analytics_installed.txt"
     private const val MAX_QUEUE_SIZE = 200
     private const val BATCH_SIZE = 25
@@ -79,6 +95,9 @@ object AuraAnalytics {
     private var buildHost: String = DEFAULT_POSTHOG_HOST
     private var runtimeApiKey: String = ""
     private var runtimeHost: String = ""
+    private var readApiKey: String = ""
+    private var readHost: String = ""
+    private var readProjectId: String = ""
     private var appVersion: String = "unknown"
     private var platform: String = "Unknown"
     private var osVersion: String = System.getProperty("os.name") ?: "Unknown"
@@ -119,6 +138,7 @@ object AuraAnalytics {
             this.osVersion = osVersion.trim().ifBlank { "Unknown" }
             installIdProvider = distinctIdProvider
             loadRuntimeConfigLocked()
+            loadReadConfigLocked()
         }
         publishStatus()
     }
@@ -219,6 +239,111 @@ object AuraAnalytics {
         )
     }
 
+    /**
+     * Records an explicit display/party nickname chosen by the listener along with
+     * its exact timestamp for PostHog Activity / Founder Admin view.
+     */
+    fun trackListenerNamed(name: String, source: String = "onboarding") {
+        val cleanName = name.trim().take(40)
+        if (cleanName.isBlank()) return
+        val cleanSource = source.trim().takeIf { it.isNotBlank() }?.take(24) ?: "onboarding"
+        val personProps = buildJsonObject {
+            put("name", cleanName)
+        }
+        enqueueEvent(
+            name = "listener_named",
+            properties = mapOf(
+                "listener_name" to JsonPrimitive(cleanName),
+                "source" to JsonPrimitive(cleanSource),
+                "\$set" to personProps,
+            ),
+            flushImmediately = true,
+        )
+    }
+
+    fun trackOnboardingChoice(choice: String) {
+        val cleanChoice = choice.trim().takeIf { it.isNotBlank() }?.take(24) ?: return
+        enqueueEvent(
+            name = "onboarding_choice",
+            properties = mapOf("choice" to JsonPrimitive(cleanChoice)),
+            flushImmediately = true,
+        )
+    }
+
+    fun normalizeQueryHost(raw: String?): String {
+        val normalized = normalizeHost(raw)
+        return normalized
+            .replace("https://us.i.posthog.com", "https://us.posthog.com")
+            .replace("https://eu.i.posthog.com", "https://eu.posthog.com")
+    }
+
+    /**
+     * Saves a PostHog Personal API Key (`phx_...`) ONLY on this local admin device
+     * inside app storage (never bundled into builds) and verifies query access.
+     */
+    suspend fun saveAndVerifyReadConfig(
+        personalKey: String,
+        host: String = status.value.host,
+        projectIdOverride: String = "",
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val trimmedKey = personalKey.trim()
+        if (trimmedKey.startsWith("phc_")) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Use a Personal API Key (phx_...) with query/project read scope, not the phc_ ingest key."),
+            )
+        }
+        if (trimmedKey.length < 10 || trimmedKey.contains(' ') || trimmedKey.contains('\n')) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Enter a valid PostHog Personal API Key (phx_...)."),
+            )
+        }
+        val queryHost = normalizeQueryHost(host)
+        val resolvedProjectId = projectIdOverride.trim().ifBlank {
+            discoverPostHogProjectId(trimmedKey, queryHost).getOrElse { err ->
+                return@withContext Result.failure(err)
+            }
+        }
+        val probe = queryListenerEvents(trimmedKey, queryHost, resolvedProjectId, limit = 25)
+        probe.fold(
+            onSuccess = {
+                synchronized(fileLock) {
+                    readApiKey = trimmedKey
+                    readHost = queryHost
+                    readProjectId = resolvedProjectId
+                    saveReadConfigLocked(trimmedKey, queryHost, resolvedProjectId)
+                }
+                publishStatus()
+                Result.success(resolvedProjectId)
+            },
+            onFailure = { err ->
+                Result.failure(err)
+            },
+        )
+    }
+
+    fun clearReadConfig() {
+        synchronized(fileLock) {
+            readApiKey = ""
+            readHost = ""
+            readProjectId = ""
+            storageDir?.let { File(it, READ_CONFIG_FILE_NAME).delete() }
+        }
+        publishStatus()
+    }
+
+    suspend fun fetchRecentListenerNames(limit: Int = 30): Result<List<ListenerNameEntry>> =
+        withContext(Dispatchers.IO) {
+            val (key, host, projectId) = synchronized(fileLock) {
+                Triple(readApiKey, readHost.ifBlank { normalizeQueryHost(status.value.host) }, readProjectId)
+            }
+            if (key.isBlank() || projectId.isBlank()) {
+                return@withContext Result.failure(
+                    IllegalStateException("Add a device-only PostHog Personal Key (phx_...) to view recent names here."),
+                )
+            }
+            queryListenerEvents(key, host, projectId, limit)
+        }
+
     suspend fun flushNow(): Boolean = withContext(Dispatchers.IO) {
         flushInternal()
     }
@@ -277,6 +402,9 @@ object AuraAnalytics {
             buildHost = DEFAULT_POSTHOG_HOST
             runtimeApiKey = ""
             runtimeHost = ""
+            readApiKey = ""
+            readHost = ""
+            readProjectId = ""
             lastHttpCode = null
             lastError = null
             lastSuccessAtMs = null
@@ -501,6 +629,120 @@ object AuraAnalytics {
         }
     }
 
+    private fun discoverPostHogProjectId(personalKey: String, queryHost: String): Result<String> {
+        return try {
+            val req = Request.Builder()
+                .url("$queryHost/api/projects/")
+                .header("Authorization", "Bearer $personalKey")
+                .header("User-Agent", "AuraMusic/$appVersion ($platform)")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                val body = res.body.string()
+                if (!res.isSuccessful) {
+                    return Result.failure(
+                        IllegalStateException("PostHog project lookup failed (HTTP ${res.code}): ${body.take(140)}"),
+                    )
+                }
+                val parsed = json.parseToJsonElement(body)
+                val firstObj = when (parsed) {
+                    is JsonArray -> parsed.firstOrNull()?.jsonObject
+                    is JsonObject -> parsed["results"]?.jsonArray?.firstOrNull()?.jsonObject ?: parsed
+                    else -> null
+                }
+                val id = firstObj?.get("id")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (id.isBlank()) {
+                    Result.failure(IllegalStateException("No PostHog project returned for this Personal API key."))
+                } else {
+                    Result.success(id)
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun queryListenerEvents(
+        personalKey: String,
+        queryHost: String,
+        projectId: String,
+        limit: Int,
+    ): Result<List<ListenerNameEntry>> {
+        return try {
+            val afterIso = Instant.now().minusSeconds(30L * 24L * 3600L).toString()
+            val encodedAfter = java.net.URLEncoder.encode(afterIso, "UTF-8")
+            val safeLimit = limit.coerceIn(1, 100)
+            val url = "$queryHost/api/projects/$projectId/events/?event=listener_named&limit=$safeLimit&after=$encodedAfter"
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $personalKey")
+                .header("User-Agent", "AuraMusic/$appVersion ($platform)")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { res ->
+                val body = res.body.string()
+                if (!res.isSuccessful) {
+                    return Result.failure(
+                        IllegalStateException("PostHog query failed (HTTP ${res.code}): ${body.take(140)}"),
+                    )
+                }
+                val root = json.parseToJsonElement(body).jsonObject
+                val results = root["results"]?.jsonArray.orEmpty()
+                val entries = results.mapNotNull { elem ->
+                    val obj = elem as? JsonObject ?: return@mapNotNull null
+                    val props = obj["properties"]?.jsonObject ?: return@mapNotNull null
+                    val listenerName = props["listener_name"]?.jsonPrimitive?.contentOrNull
+                        ?: props["name"]?.jsonPrimitive?.contentOrNull
+                        ?: return@mapNotNull null
+                    if (listenerName.isBlank()) return@mapNotNull null
+                    ListenerNameEntry(
+                        name = listenerName.trim(),
+                        timestampIso = obj["timestamp"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        appVersion = props["app_version"]?.jsonPrimitive?.contentOrNull ?: "—",
+                        platform = props["platform"]?.jsonPrimitive?.contentOrNull ?: "—",
+                        distinctIdShort = obj["distinct_id"]?.jsonPrimitive?.contentOrNull.orEmpty().take(8),
+                        source = props["source"]?.jsonPrimitive?.contentOrNull ?: "onboarding",
+                    )
+                }.sortedByDescending { it.timestampIso }
+                Result.success(entries)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun loadReadConfigLocked() {
+        val dir = storageDir ?: return
+        val file = File(dir, READ_CONFIG_FILE_NAME)
+        if (!file.exists()) {
+            readApiKey = ""
+            readHost = ""
+            readProjectId = ""
+            return
+        }
+        runCatching {
+            val props = Properties()
+            file.inputStream().use { props.load(it) }
+            readApiKey = props.getProperty("apiKey").orEmpty().trim()
+            val hostProp = props.getProperty("host").orEmpty().trim()
+            readHost = if (hostProp.isNotBlank()) normalizeQueryHost(hostProp) else ""
+            readProjectId = props.getProperty("projectId").orEmpty().trim()
+        }
+    }
+
+    private fun saveReadConfigLocked(apiKey: String, host: String, projectId: String) {
+        val dir = storageDir ?: return
+        runCatching {
+            val props = Properties()
+            props.setProperty("apiKey", apiKey)
+            props.setProperty("host", host)
+            props.setProperty("projectId", projectId)
+            File(dir, READ_CONFIG_FILE_NAME).outputStream().use { out ->
+                props.store(out, "AuraMusic founder device-only PostHog read config")
+            }
+        }
+    }
+
     private fun queuedCountLocked(): Int {
         val dir = storageDir ?: return 0
         val file = File(dir, QUEUE_FILE_NAME)
@@ -535,6 +777,9 @@ object AuraAnalytics {
                 lastHttpCode = lastHttpCode,
                 lastError = lastError,
                 lastSuccessAtMs = lastSuccessAtMs,
+                hasReadKey = readApiKey.isNotBlank() && readProjectId.isNotBlank(),
+                readProjectId = readProjectId,
+                readKeyMasked = maskKey(readApiKey),
             )
         }
     }
