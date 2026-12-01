@@ -64,7 +64,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.playback.audio.AdaptiveAudioClassifier
+import com.music.bitchord.playback.audio.AdaptiveOutputOverride
 import com.music.bitchord.playback.dsd.DsdFilter
 import com.music.bitchord.playback.dsd.DsdFormat
 import dev.chrisbanes.haze.HazeState
@@ -109,6 +112,7 @@ private fun bitExactVerdict(
     loudnessActive: Boolean,
     eqActive: Boolean,
     spatialActive: Boolean,
+    adaptiveActive: Boolean,
 ): String = when {
     // Not a fault to fix: there is no DSD output path (native DSD or DoP)
     // here, so the PCM conversion is a deviation every DSD track carries,
@@ -117,6 +121,7 @@ private fun bitExactVerdict(
     loudnessActive -> "No — loudness normalization"
     eqActive -> "No — equalizer"
     spatialActive -> "No — spatial audio"
+    adaptiveActive -> "No — adaptive DSP"
     outputExact -> "Yes${outputExactDetail?.let { " ($it)" }.orEmpty()}"
     else -> "No — ${outputExactDetail ?: "converted downstream"}"
 }
@@ -148,6 +153,9 @@ fun AudioPipelineDialog(
     val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
+    val adaptiveEnabled by AppSettings.adaptiveOutputAudio.collectAsStateWithLifecycle()
+    val adaptiveOverride by AppSettings.adaptiveOutputOverride.collectAsStateWithLifecycle()
+    val bitPerfectMode by AppSettings.bitPerfectMode.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -363,7 +371,23 @@ fun AudioPipelineDialog(
             } else {
                 "Flat"
             }
-            val stereoExpandText = if (spatialAudio) "250%" else "100%"
+            val stereoExpandText = if (spatialAudio) "138%" else "100%"
+            val bitPerfectActive = bitPerfectMode != BitPerfectMode.OFF
+            val resolvedAdaptive = AdaptiveAudioClassifier.resolve(
+                enabled = adaptiveEnabled,
+                overrideMode = adaptiveOverride,
+                routeKind = outputStatus.routeKind,
+                deviceName = outputStatus.deviceName,
+                bluetoothCodec = outputStatus.bluetoothTelemetry?.codecName,
+                isBitPerfectActive = bitPerfectActive,
+            )
+            val adaptiveActive = !resolvedAdaptive.isBypass
+            val adaptiveDspText = when {
+                !adaptiveEnabled || adaptiveOverride == AdaptiveOutputOverride.OFF -> stringResource(R.string.off)
+                bitPerfectActive -> "Bypass (Bit-Perfect)"
+                adaptiveActive -> resolvedAdaptive.profile.displayName
+                else -> "Bypass"
+            }
             val buffersText = outputStatus.bufferSize?.let { size ->
                 val rate = outputStatus.actualSampleRateHz
                 val bytesPerSample = when (outputStatus.actualEncoding) {
@@ -412,6 +436,7 @@ fun AudioPipelineDialog(
                 PipelineRow(stringResource(R.string.pipeline_loudness_measured), loudnessMeasuredText)
                 PipelineRow(stringResource(R.string.pipeline_eq_preset), eqPresetText)
                 PipelineRow(stringResource(R.string.pipeline_stereo_expand), stereoExpandText)
+                PipelineRow("Adaptive DSP", adaptiveDspText)
                 PipelineRow(stringResource(R.string.pipeline_buffers), buffersText)
                 PipelineRow(stringResource(R.string.pipeline_output_api), outputStatus.sink.ifBlank { "AAudio" })
                 // The verdict, rather than the settings. Names whichever
@@ -428,6 +453,7 @@ fun AudioPipelineDialog(
                         loudnessActive = loudnessNormalization && outputStatus.loudnessGainDb != null,
                         eqActive = eqEnabled,
                         spatialActive = spatialAudio,
+                        adaptiveActive = adaptiveActive,
                     ),
                 )
             }

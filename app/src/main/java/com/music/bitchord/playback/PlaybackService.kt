@@ -78,6 +78,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.future
 import com.music.bitchord.data.MonotonicClock
+import com.music.bitchord.playback.audio.AdaptiveAudioClassifier
+import com.music.bitchord.playback.audio.ClarityAndPunchProcessor
 import com.music.bitchord.playback.audio.DspChain
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.playback.cast.CastPlayback
@@ -786,6 +788,8 @@ class PlaybackService : MediaLibraryService() {
     private val spatialAudioProcessorB = SpatialAudioProcessor()
     private val equalizerProcessorA = EqualizerProcessor()
     private val equalizerProcessorB = EqualizerProcessor()
+    private val clarityProcessorA = ClarityAndPunchProcessor()
+    private val clarityProcessorB = ClarityAndPunchProcessor()
     private val transitionFilterA = TransitionFilterProcessor()
     private val transitionFilterB = TransitionFilterProcessor()
 
@@ -1814,6 +1818,7 @@ class PlaybackService : MediaLibraryService() {
         val exoPlayer = buildPlayer(
             spatialAudioProcessorA,
             equalizerProcessorA,
+            clarityProcessorA,
             transitionFilterA,
             loudnessA,
             ownsSession = true,
@@ -1821,6 +1826,7 @@ class PlaybackService : MediaLibraryService() {
         val sparePlayer = buildPlayer(
             spatialAudioProcessorB,
             equalizerProcessorB,
+            clarityProcessorB,
             transitionFilterB,
             loudnessB,
             ownsSession = false,
@@ -2944,11 +2950,12 @@ class PlaybackService : MediaLibraryService() {
     private fun buildPlayer(
         spatial: SpatialAudioProcessor,
         equalizer: EqualizerProcessor,
+        clarity: ClarityAndPunchProcessor,
         filter: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         ownsSession: Boolean,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, clarity, filter, loudness))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ false)
@@ -5786,6 +5793,7 @@ class PlaybackService : MediaLibraryService() {
     private fun silenceSkippingRenderers(
         spatial: SpatialAudioProcessor,
         equalizer: EqualizerProcessor,
+        clarity: ClarityAndPunchProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
     ) = object : DefaultRenderersFactory(this) {
@@ -5898,7 +5906,7 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness)
+            val dspChain = DspChain(spatial, equalizer, clarity, transition, loudness)
             return PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -6152,6 +6160,7 @@ class PlaybackService : MediaLibraryService() {
         val newActive = buildPlayer(
             spatialAudioProcessorA,
             equalizerProcessorA,
+            clarityProcessorA,
             transitionFilterA,
             loudnessA,
             ownsSession = true,
@@ -6159,6 +6168,7 @@ class PlaybackService : MediaLibraryService() {
         val newSpare = buildPlayer(
             spatialAudioProcessorB,
             equalizerProcessorB,
+            clarityProcessorB,
             transitionFilterB,
             loudnessB,
             ownsSession = false,
@@ -6173,6 +6183,7 @@ class PlaybackService : MediaLibraryService() {
         newActive.shuffleModeEnabled = shuffleMode
         applyEqualizer()
         applySpatialAudioEnabled()
+        applyAdaptiveOutputAudio()
         if (items.isNotEmpty()) {
             newActive.setMediaItems(items, index.coerceIn(items.indices), position)
             // By hand, because the listener is attached below this: the
@@ -6361,7 +6372,27 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
-            AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
+            combine(
+                AppSettings.spatialAudio,
+                ListenTogether.remoteSpatialOverride,
+            ) { userEnabled, remoteOverride ->
+                remoteOverride ?: userEnabled
+            }.collect { applySpatialAudioEnabled() }
+        }
+        scope.launch {
+            combine<Any?, Unit>(
+                AppSettings.adaptiveOutputAudio,
+                AppSettings.adaptiveOutputOverride,
+                ListenTogether.remoteAdaptiveOverride,
+                AppSettings.bitPerfectMode,
+                AudioOutputStatus.current.map { Triple(it.routeKind, it.deviceName, it.bluetoothTelemetry?.codecName) }.distinctUntilChanged(),
+            ) { }.collect { applyAdaptiveOutputAudio() }
+        }
+        scope.launch {
+            ListenTogether.remotePartyMix.collect { mix ->
+                clarityProcessorA.setPartyMix(mix)
+                clarityProcessorB.setPartyMix(mix)
+            }
         }
         scope.launch {
             AppSettings.loudnessNormalization.collect {
@@ -6434,9 +6465,33 @@ class PlaybackService : MediaLibraryService() {
      * processors are kept in lockstep rather than tracking a role swap.
      */
     private fun applySpatialAudioEnabled() {
-        val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
+        val effective = ListenTogether.remoteSpatialOverride.value ?: AppSettings.spatialAudio.value
+        val enabled = effective && !activeTrackIsDolbyAtmos
         spatialAudioProcessorA.enabled = enabled
         spatialAudioProcessorB.enabled = enabled
+    }
+
+    /**
+     * Resolves and pushes output-aware Float32 Clarity & Punch mastering parameters to both
+     * sinks whenever the route, Bluetooth codec, Bit-Perfect state, or user override changes.
+     */
+    private fun applyAdaptiveOutputAudio() {
+        val snapshot = AudioOutputStatus.current.value
+        val bitPerfectActive = AppSettings.bitPerfectMode.value != com.music.bitchord.data.settings.BitPerfectMode.OFF
+        val remoteOverride = ListenTogether.remoteAdaptiveOverride.value
+        val params = AdaptiveAudioClassifier.resolve(
+            enabled = AppSettings.adaptiveOutputAudio.value || remoteOverride != null,
+            overrideMode = remoteOverride ?: AppSettings.adaptiveOutputOverride.value,
+            routeKind = snapshot.routeKind,
+            deviceName = snapshot.deviceName,
+            bluetoothCodec = snapshot.bluetoothTelemetry?.codecName,
+            isBitPerfectActive = bitPerfectActive,
+        )
+        clarityProcessorA.setParams(params)
+        clarityProcessorB.setParams(params)
+        val partyMix = ListenTogether.remotePartyMix.value
+        clarityProcessorA.setPartyMix(partyMix)
+        clarityProcessorB.setPartyMix(partyMix)
     }
 
     /**
