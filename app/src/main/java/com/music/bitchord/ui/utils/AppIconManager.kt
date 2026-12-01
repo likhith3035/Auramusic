@@ -12,6 +12,7 @@ import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 object AppIconManager {
 
@@ -21,9 +22,32 @@ object AppIconManager {
     private var runningActivities: Int = 0
 
     /**
+     * Returns the seasonal edition icon active for [month] (1-based: Jan=1, Dec=12)
+     * and [dayOfMonth] (1..31), or `null` outside seasonal windows:
+     * - Dec 1 – Dec 20  -> [AppIcon.WINTER]
+     * - Dec 21 – Dec 26 -> [AppIcon.CHRISTMAS]
+     * - Dec 27 – Jan 5  -> [AppIcon.WINTER]
+     */
+    internal fun seasonalIconForDate(month: Int, dayOfMonth: Int): AppIcon? = when {
+        month == Calendar.DECEMBER + 1 && dayOfMonth in 1..20 -> AppIcon.WINTER
+        month == Calendar.DECEMBER + 1 && dayOfMonth in 21..26 -> AppIcon.CHRISTMAS
+        month == Calendar.DECEMBER + 1 && dayOfMonth in 27..31 -> AppIcon.WINTER
+        month == Calendar.JANUARY + 1 && dayOfMonth in 1..5 -> AppIcon.WINTER
+        else -> null
+    }
+
+    /** Returns today's scheduled seasonal edition icon, or `null` outside seasonal dates. */
+    fun currentSeasonalIcon(calendar: Calendar = Calendar.getInstance()): AppIcon? {
+        val month = calendar.get(Calendar.MONTH) + 1
+        val day = calendar.get(Calendar.DAY_OF_MONTH)
+        return seasonalIconForDate(month, day)
+    }
+
+    /**
      * Initializes the lifecycle observer on application startup so inactive aliases
      * are safely disabled only when the app is backgrounded (preventing Android OS
-     * ActivityManager from abruptly finishing the foreground task).
+     * ActivityManager from abruptly finishing the foreground task), and applies
+     * scheduled seasonal icons when enabled.
      */
     fun init(application: Application) {
         // In debug builds, guarantee the default launcher alias is always enabled so Android Studio's
@@ -61,11 +85,27 @@ object AppIconManager {
             override fun onActivityDestroyed(activity: Activity) {}
         })
 
-        // On cold start, ensure only the user-selected icon is enabled
+        // On cold start, apply seasonal icon schedule (if enabled) and clean lingering aliases
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                syncSeasonalIconIfNeeded(application)
                 cleanLingeringAliases(application)
             } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Evaluates whether an automatic seasonal icon should take effect today or revert
+     * cleanly back to [AppSettings.manualBaseAppIcon], deferring alias disables until background.
+     */
+    fun syncSeasonalIconIfNeeded(context: Context) {
+        val desired = if (AppSettings.autoSeasonalIcons.value) {
+            currentSeasonalIcon() ?: AppSettings.manualBaseAppIcon.value
+        } else {
+            AppSettings.manualBaseAppIcon.value
+        }
+        if (desired != AppSettings.appIcon.value) {
+            setAppIcon(context, desired, updateManualBase = false)
         }
     }
 
@@ -75,9 +115,14 @@ object AppIconManager {
      * 2. Defers disabling the previously active alias until the app transitions
      *    to the background (onActivityStopped), preventing Android OS from killing
      *    the foreground activity while the user is inside Settings.
-     * 3. Updates [AppSettings.appIcon] immediately for responsive UI feedback.
+     * 3. Updates [AppSettings.appIcon] (and [AppSettings.manualBaseAppIcon] when
+     *    user-initiated with a non-seasonal style).
      */
-    fun setAppIcon(context: Context, targetIcon: AppIcon) {
+    fun setAppIcon(
+        context: Context,
+        targetIcon: AppIcon,
+        updateManualBase: Boolean = true,
+    ) {
         val appContext = context.applicationContext
         val pm = appContext.packageManager
         val packageName = appContext.packageName
@@ -100,6 +145,9 @@ object AppIconManager {
             }
 
             // 4. Update reactive state
+            if (updateManualBase && !targetIcon.isSeasonal) {
+                AppSettings.setManualBaseAppIcon(targetIcon)
+            }
             AppSettings.setAppIcon(targetIcon)
         } catch (e: Exception) {
             e.printStackTrace()

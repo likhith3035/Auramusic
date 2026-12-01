@@ -10,6 +10,8 @@ enum class AppIcon(
     @StringRes val subtitleRes: Int,
     val aliasName: String,
     @DrawableRes val previewRes: Int,
+    val isSeasonal: Boolean = false,
+    val isRoundOnly: Boolean = false,
 ) {
     DEFAULT(
         id = "default",
@@ -52,6 +54,24 @@ enum class AppIcon(
         subtitleRes = R.string.app_icon_glass_prism_desc,
         aliasName = "com.music.bitchord.MainActivityGlassPrism",
         previewRes = R.drawable.ic_preview_glass_prism,
+    ),
+    WINTER(
+        id = "winter",
+        titleRes = R.string.app_icon_winter,
+        subtitleRes = R.string.app_icon_winter_desc,
+        aliasName = "com.music.bitchord.MainActivityWinter",
+        previewRes = R.drawable.ic_preview_winter,
+        isSeasonal = true,
+        isRoundOnly = true,
+    ),
+    CHRISTMAS(
+        id = "christmas",
+        titleRes = R.string.app_icon_christmas,
+        subtitleRes = R.string.app_icon_christmas_desc,
+        aliasName = "com.music.bitchord.MainActivityChristmas",
+        previewRes = R.drawable.ic_preview_christmas,
+        isSeasonal = true,
+        isRoundOnly = true,
     );
 
     companion object {
