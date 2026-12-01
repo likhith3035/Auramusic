@@ -9,7 +9,7 @@ param(
     [switch]$AllowDebugSignForLocalTest
 )
 
-$version = "3.3.0"
+$version = "3.4.1"
 
 if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
     $jbr = "C:\Program Files\Android\Android Studio\jbr"
@@ -68,7 +68,7 @@ function Sign-Apk($src, $dest) {
     Write-Host "Copying to $dest ..." -ForegroundColor Cyan
     Copy-Item $src $dest -Force
     Write-Host "Signing $dest ..." -ForegroundColor Cyan
-    $signArgs = @("sign", "--ks", $KeystorePath, "--ks-pass", "pass:$KeystorePass", "--key-pass", "pass:$KeyPass")
+    $signArgs = @("sign", "--v1-signing-enabled", "true", "--v2-signing-enabled", "true", "--v3-signing-enabled", "true", "--ks", $KeystorePath, "--ks-pass", "pass:$KeystorePass", "--key-pass", "pass:$KeyPass")
     if (-not [string]::IsNullOrWhiteSpace($KeyAlias)) {
         $signArgs += @("--ks-key-alias", $KeyAlias)
     }

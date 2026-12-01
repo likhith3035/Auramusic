@@ -65,7 +65,7 @@ fun main(args: Array<String> = emptyArray()) {
 
     // Anonymous daily heartbeat telemetry for active users counter
     val desktopConfigDir = java.io.File(System.getProperty("user.home"), ".bitchord").apply { mkdirs() }
-    val desktopVersion = System.getProperty("bitchord.version")?.takeIf { it.isNotBlank() } ?: "3.3.0"
+    val desktopVersion = System.getProperty("bitchord.version")?.takeIf { it.isNotBlank() } ?: "3.4.1"
     val desktopOs = System.getProperty("os.name") ?: "Desktop"
     com.music.bitchord.data.link.YouTubeResumeStore.init(desktopConfigDir)
     com.music.bitchord.data.taste.MusicTasteStore.init(desktopConfigDir)

@@ -234,6 +234,8 @@ jobs:
     needs: [linux, windows, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           pattern: "*-artifacts"
@@ -241,6 +243,93 @@ jobs:
           path: dist
 
       - run: ls -lh dist
+
+      - name: Build beginner-friendly release notes
+        run: |
+          python3 - << 'EOF'
+          import glob, json, os
+
+          def size_mb(pattern):
+              matches = sorted(glob.glob(f"dist/{pattern}"))
+              if not matches:
+                  return "—"
+              bytes_len = os.path.getsize(matches[0])
+              return f"{bytes_len / (1024 * 1024):.1f} MB"
+
+          def name_or_default(pattern, fallback):
+              matches = sorted(glob.glob(f"dist/{pattern}"))
+              return os.path.basename(matches[0]) if matches else fallback
+
+          arm64_name = name_or_default("*-arm64-v8a.apk", "AuraMusic-arm64-v8a.apk")
+          arm32_name = name_or_default("*-armeabi-v7a.apk", "AuraMusic-armeabi-v7a.apk")
+          x86_name = name_or_default("*-x86_64.apk", "AuraMusic-x86_64.apk")
+          univ_name = name_or_default("*-universal.apk", "AuraMusic-universal.apk")
+          win_exe_name = name_or_default("*-windows-x64-setup.exe", "AuraMusic-windows-x64-setup.exe")
+          win_zip_name = name_or_default("*-windows-x64-portable.zip", "AuraMusic-windows-x64-portable.zip")
+          linux_app_name = name_or_default("*.AppImage", "AuraMusic-linux-x86_64.AppImage")
+
+          whats_new = ""
+          if os.path.exists("version.json"):
+              try:
+                  with open("version.json", "r", encoding="utf-8") as vf:
+                      whats_new = json.load(vf).get("notes", "").strip()
+              except Exception:
+                  whats_new = ""
+
+          arm64_sz = size_mb("*-arm64-v8a.apk")
+          arm32_sz = size_mb("*-armeabi-v7a.apk")
+          x86_sz = size_mb("*-x86_64.apk")
+          univ_sz = size_mb("*-universal.apk")
+          win_exe_sz = size_mb("*-windows-x64-setup.exe")
+          win_msi_sz = size_mb("*-windows-x64.msi")
+          win_zip_sz = size_mb("*-windows-x64-portable.zip")
+          deb_sz = size_mb("*.deb")
+          rpm_sz = size_mb("*.rpm")
+          appimg_sz = size_mb("*.AppImage")
+
+          body = f"""{whats_new}
+
+          ---
+
+          ## 📲 New Here? Tap This One (For Almost Every Phone)
+          Don't know which file to pick? **95% of Android phones** (2018–2026) should download:
+          > ### ✅ **`{arm64_name}`**
+          > **Download Size:** `{arm64_sz}` &nbsp;|&nbsp; **Free Phone Space Needed:** `~500 MB`
+
+          ---
+
+          ## 📱 Brand & Device Guide (Exact Recommendations + Free Space Needed)
+
+          | Your Phone / Device Brand | Best File to Download | Download Size | Free Storage Needed | Quick Tip If Blocked |
+          | :--- | :--- | :---: | :---: | :--- |
+          | **Vivo / iQOO** *(Funtouch / OriginOS)* | **`{arm64_name}`** | `{arm64_sz}` | **500 MB** | Allow *"Install unknown apps"* for Browser/Files → tap **Install anyway** if iManager/Play Protect pops up |
+          | **Motorola (Moto)** *(Hello UI / MyUX)* | **`{arm64_name}`** | `{arm64_sz}` | **500 MB** | Tap **More details → Install anyway** on Play Protect *(old pre-2020 32-bit Moto E/G Go → `{arm32_name}`)* |
+          | **Samsung** *(Galaxy S / A / M / F / Z)* | **`{arm64_name}`** | `{arm64_sz}` | **500 MB** | If **Auto Blocker** is on (*Settings → Security & privacy*), turn it off briefly to install |
+          | **Xiaomi / Redmi / POCO** *(HyperOS / MIUI)* | **`{arm64_name}`** | `{arm64_sz}` | **500 MB** | Wait through the 10-sec MIUI/HyperOS security countdown → tap **OK / Install** |
+          | **OnePlus / Realme / OPPO** *(OxygenOS / ColorOS)* | **`{arm64_name}`** | `{arm64_sz}` | **500 MB** | Enable *"Install unknown apps"* → tap **Continue installing** on scanner popup |
+          | **Google Pixel / Nothing / Sony / Asus** | **`{arm64_name}`** | `{arm64_sz}` | **500 MB** | Tap **More details → Install anyway** if Play Protect asks |
+          | **Older / Budget 32-bit Phones** *(Android 8–9 Go)* | **`{arm32_name}`** | `{arm32_sz}` | **400 MB** | Use only if `{arm64_name}` says not compatible with your phone |
+          | **Not Sure / Fallback for Any Phone** *(Universal)* | **`{univ_name}`** | `{univ_sz}` | **1.1 GB** | Works on all Android phones, but needs 2.5× more data & free storage |
+          | **Emulators / Chromebooks / Windows WSA** | **`{x86_name}`** | `{x86_sz}` | **500 MB** | For Intel/AMD x86_64 Android environments only |
+          | **Windows 10 / 11 PC** | **`{win_exe_name}`** | `{win_exe_sz}` | **350 MB** | Standard installer *(also `{win_zip_name}` `{win_zip_sz}` portable & `.msi` `{win_msi_sz}`)* |
+          | **Linux PC** *(Ubuntu, Fedora, Arch, etc.)* | **`{linux_app_name}`** | `{appimg_sz}` | **350 MB** | Works anywhere *(or `.deb` `{deb_sz}` for Ubuntu/Debian · `.rpm` `{rpm_sz}` for Fedora)* |
+
+          ---
+
+          ## ⚡ Easy 3-Step Install Guide
+          1. Scroll down to **Assets** and tap **`{arm64_name}`**.
+          2. Open the downloaded file → if Android asks *"For your security..."*, tap **Settings → Allow from this source**.
+          3. If Play Protect pops up, tap **More details → Install anyway** *(AuraMusic is open-source and distributed outside Play Store)*.
+
+          ### 🛠️ Seeing **"App not installed"**?
+          - **Switch off `universal.apk`:** Download the smaller **`{arm64_name}`** (`{arm64_sz}`) instead of `{univ_name}` (`{univ_sz}`).
+          - **Free up space:** Keep at least **500 MB** free (`1.1 GB` for universal).
+          - **Upgrading from a very old `v1.x` build?** Back up playlists (*Settings → Backup & Restore*) → **Uninstall the old app** → **Install this release fresh**.
+          """
+
+          with open("release_body.md", "w", encoding="utf-8") as out:
+              out.write(body.strip() + "\n")
+          EOF
 
       - name: Publish the release
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
@@ -250,7 +339,7 @@ jobs:
           name: AuraMusic ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
           draft: false
           prerelease: false
-          generate_release_notes: true
+          body_path: release_body.md
           files: dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

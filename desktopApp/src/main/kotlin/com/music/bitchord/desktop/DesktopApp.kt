@@ -1838,8 +1838,11 @@ fun BitChordDesktopApp() {
         onDispose { AuraConnectHost.stop() }
     }
 
+    val remotePartyVolume by DesktopListenTogether.remoteVolumeMultiplier.collectAsState()
     LaunchedEffect(playbackSpeed) { playbackEngine.setPlaybackSpeed(playbackSpeed) }
-    LaunchedEffect(volume) { playbackEngine.setVolume(volume) }
+    LaunchedEffect(volume, remotePartyVolume) {
+        playbackEngine.setVolume((volume * remotePartyVolume).coerceIn(0f, 1f))
+    }
     LaunchedEffect(audioQuality) { playbackEngine.setAudioQuality(audioQuality.name) }
     LaunchedEffect(automixPerformance) {
         playbackEngine.setAutomixPerformance(automixPerformance)
@@ -1924,7 +1927,7 @@ fun BitChordDesktopApp() {
             val remaining = SmartSleepTimer.remainingMs()
             val mult = SmartSleepTimer.updateVolumeMultiplier(remaining)
             if (SmartSleepTimer.isActive && SmartSleepTimer.fadeOutEnabled.value) {
-                playbackEngine.setVolume(volume * mult)
+                playbackEngine.setVolume((volume * mult * remotePartyVolume).coerceIn(0f, 1f))
             }
             if (remaining != null && remaining <= 0L) {
                 val isPlaying = playbackEngine.state.value.isPlaying
@@ -1932,7 +1935,7 @@ fun BitChordDesktopApp() {
                 if (shouldPauseNow) {
                     DesktopSleepTimer.cancel()
                     playbackEngine.pause()
-                    playbackEngine.setVolume(volume)
+                    playbackEngine.setVolume((volume * remotePartyVolume).coerceIn(0f, 1f))
                 }
             }
             if (playbackEngine.state.value.isPlaying && SmartSleepTimer.checkInactivityExceeded()) {
@@ -7092,7 +7095,7 @@ private fun DesktopSettingsScreen(
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     var showChangelog by remember { mutableStateOf(false) }
-    val version = remember { System.getProperty("bitchord.version") ?: "3.3.0" }
+    val version = remember { System.getProperty("bitchord.version") ?: "3.4.1" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )
