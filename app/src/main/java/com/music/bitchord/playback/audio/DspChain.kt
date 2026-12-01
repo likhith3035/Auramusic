@@ -32,6 +32,7 @@ import com.music.bitchord.playback.TransitionFilterProcessor
 class DspChain(
     val spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
+    val clarity: ClarityAndPunchProcessor = ClarityAndPunchProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
 ) : FloatAudioProcessor {
@@ -43,6 +44,7 @@ class DspChain(
         this.currentSampleRate = sampleRate
         spatial.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
+        clarity.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
     }
@@ -64,11 +66,12 @@ class DspChain(
                     val sr = currentSampleRate
                     val spatialOn = spatial.enabled
                     val eqOn = equalizer.isEnabled
+                    val clarityOn = clarity.isActive
                     val transitionOn = transition.isFiltering
                     Log.d(
                         TAG,
                         "process() #$count frames=$frames sr=$sr " +
-                            "spatial=$spatialOn eq=$eqOn transition=$transitionOn",
+                            "spatial=$spatialOn eq=$eqOn clarity=$clarityOn transition=$transitionOn",
                     )
                 } catch (_: Throwable) {
                 }
@@ -77,6 +80,7 @@ class DspChain(
 
         spatial.process(block)
         equalizer.process(block)
+        clarity.process(block)
         transition.process(block)
         loudness.process(block)
     }
@@ -85,6 +89,7 @@ class DspChain(
     override fun flush() {
         spatial.flush()
         equalizer.flush()
+        clarity.flush()
         transition.flush()
         loudness.flush()
     }
@@ -93,6 +98,7 @@ class DspChain(
         processCounter = 0L
         spatial.reset()
         equalizer.reset()
+        clarity.reset()
         transition.reset()
         loudness.reset()
     }
