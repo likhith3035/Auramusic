@@ -23,6 +23,7 @@ const (
 	FrameSoundbite = "soundbite"
 	FrameTyping    = "typing"
 	FrameGodAnnouncement = "god_announcement"
+	FrameMemberMix       = "member_mix"
 )
 
 // Client -> Server frame types
@@ -40,6 +41,7 @@ const (
 	FrameClientSoundbite = "soundbite"
 	FrameClientTyping    = "typing"
 	FrameClientGodAnnouncement = "god_announcement"
+	FrameClientMemberMix       = "member_mix"
 )
 
 // Control actions

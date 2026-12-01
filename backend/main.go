@@ -2117,6 +2117,81 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 				},
 			})
 		}
+
+	case protocol.FrameClientMemberMix:
+		if !member.IsHost {
+			reply = map[string]interface{}{
+				"type":    protocol.FrameError,
+				"error":   "host_only",
+				"message": "Only the host can manage member audio levels.",
+			}
+			break
+		}
+		targetID, _ := frame["targetMemberId"].(string)
+		targetID = strings.TrimSpace(targetID)
+		if targetID == "" {
+			break
+		}
+		outMix := map[string]interface{}{
+			"type":           protocol.FrameMemberMix,
+			"targetMemberId": targetID,
+			"senderId":       member.MemberId,
+			"senderName":     member.DisplayName,
+			"timestampMs":    clock.NowMs(),
+		}
+		if vol, ok := frame["volume"].(float64); ok {
+			if vol < 0 {
+				vol = 0
+			} else if vol > 1 {
+				vol = 1
+			}
+			outMix["volume"] = vol
+		}
+		if ramp, ok := frame["rampMs"].(float64); ok {
+			r := int(ramp)
+			if r < 0 {
+				r = 0
+			} else if r > 4000 {
+				r = 4000
+			}
+			outMix["rampMs"] = r
+		}
+		if ch, ok := frame["channelMode"].(string); ok {
+			switch ch {
+			case "left", "right", "stereo":
+				outMix["channelMode"] = ch
+			}
+		}
+		if delta, ok := frame["offsetDeltaMs"].(float64); ok {
+			d := int(delta)
+			if d < -300 {
+				d = -300
+			} else if d > 300 {
+				d = 300
+			}
+			outMix["offsetDeltaMs"] = d
+		}
+		if ap, ok := frame["adaptiveProfile"].(string); ok && len(ap) <= 24 {
+			outMix["adaptiveProfile"] = ap
+		}
+		if sp, ok := frame["spatialOverride"].(string); ok && len(sp) <= 16 {
+			outMix["spatialOverride"] = sp
+		}
+		if pulse, ok := frame["beatPulse"].(bool); ok && pulse {
+			outMix["beatPulse"] = true
+		}
+		p.Touch()
+		if targetID == "all" {
+			broadcasts = append(broadcasts, socketBroadcast{
+				payload: outMix,
+				skip:    member.MemberId,
+			})
+		} else {
+			directs = append(directs, socketDirect{
+				targetID: targetID,
+				payload:  outMix,
+			})
+		}
 	}
 	p.Unlock()
 
