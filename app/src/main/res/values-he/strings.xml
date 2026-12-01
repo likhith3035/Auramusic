@@ -1444,4 +1444,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">מהדורת חורף</string>
+    <string name="app_icon_winter_desc">מהדורת כדור שלג עגולה עם גל קרח</string>
+    <string name="app_icon_christmas">מהדורת חג</string>
+    <string name="app_icon_christmas_desc">מהדורה חגיגית עגולה</string>
+    <string name="auto_seasonal_icons">סמלי עונות אוטומטיים</string>
+    <string name="auto_seasonal_icons_subtitle">מחליף אוטומטית לסמל חורף וחג בדצמבר ובתחילת ינואר</string>
+    <string name="adaptive_output_audio">שמע מותאם ליציאה</string>
+    <string name="adaptive_output_audio_subtitle">מכוונן אוטומטית בלוטות׳ לרכב, אוזניות, כבל ורמקול ב-32-bit float</string>
+    <string name="adaptive_sound_profile">פרופיל שמע</string>
 </resources>

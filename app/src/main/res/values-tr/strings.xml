@@ -1396,4 +1396,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">Kış Sürümü</string>
+    <string name="app_icon_winter_desc">Buz dalgalı yuvarlak kar küresi ikonu</string>
+    <string name="app_icon_christmas">Yılbaşı Sürümü</string>
+    <string name="app_icon_christmas_desc">Noel şapkalı ve ağaçlı yuvarlak tatil ikonu</string>
+    <string name="auto_seasonal_icons">Otomatik mevsim ikonları</string>
+    <string name="auto_seasonal_icons_subtitle">Kış (1–20 Ara, 27 Ara–5 Oca) ve Yılbaşı (21–26 Ara) arasında otomatik geçiş yapar</string>
+    <string name="adaptive_output_audio">Uyarlanabilir çıkış sesi</string>
+    <string name="adaptive_output_audio_subtitle">Araç Bluetooth, TWS kulaklık, kablolu ve hoparlörü 32-bit float ile otomatik ayarlar</string>
+    <string name="adaptive_sound_profile">Ses profili</string>
 </resources>

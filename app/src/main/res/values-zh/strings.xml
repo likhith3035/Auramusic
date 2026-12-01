@@ -1416,4 +1416,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">冬季限定版</string>
+    <string name="app_icon_winter_desc">冰霜声波圆形雪花球图标</string>
+    <string name="app_icon_christmas">圣诞限定版</string>
+    <string name="app_icon_christmas_desc">圣诞帽与圣诞树圆形节日图标</string>
+    <string name="auto_seasonal_icons">自动季节图标</string>
+    <string name="auto_seasonal_icons_subtitle">在冬季（12月1–20日、12月27日–1月5日）与圣诞（12月21–26日）自动切换并恢复</string>
+    <string name="adaptive_output_audio">自适应输出音效</string>
+    <string name="adaptive_output_audio_subtitle">以 32 位浮点自动优化车载蓝牙、TWS 耳机、有线耳机与扬声器</string>
+    <string name="adaptive_sound_profile">音效配置</string>
 </resources>

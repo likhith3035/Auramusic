@@ -1471,4 +1471,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">Зимнее издание</string>
+    <string name="app_icon_winter_desc">Круглый снежный шар с ледяной волной</string>
+    <string name="app_icon_christmas">Рождественское издание</string>
+    <string name="app_icon_christmas_desc">Круглая праздничная иконка с ёлкой и колпаком</string>
+    <string name="auto_seasonal_icons">Автосмена сезонных иконок</string>
+    <string name="auto_seasonal_icons_subtitle">Автоматически включает Зиму (1–20 дек, 27 дек–5 янв) и Рождество (21–26 дек)</string>
+    <string name="adaptive_output_audio">Адаптивный звук вывода</string>
+    <string name="adaptive_output_audio_subtitle">Автонастройка автомагнитолы, TWS-наушников, провода и динамика в 32-bit float</string>
+    <string name="adaptive_sound_profile">Профиль звучания</string>
 </resources>

@@ -406,8 +406,22 @@ object AppSettings {
     /** Nothing OS UI mode: true pitch-black AMOLED, Nothing Red accents, dot-matrix & glyph widgets. */
     val nothingOsMode = MutableStateFlow(false)
 
-    /** Chosen launcher icon aesthetic (Default Aura or one of the 5 Liquid Glass styles). */
+    /** Chosen launcher icon aesthetic (Default Aura, Liquid Glass, or Seasonal Editions). */
     val appIcon = MutableStateFlow(AppIcon.DEFAULT)
+
+    /** Automatically enables Winter (Dec 1-20, Dec 27-Jan 5) and Christmas (Dec 21-26) launcher icons. */
+    val autoSeasonalIcons = MutableStateFlow(true)
+
+    /** Base non-seasonal icon restored after seasonal dates end. */
+    val manualBaseAppIcon = MutableStateFlow(AppIcon.DEFAULT)
+
+    /** Automatically adapts Float32 DSP clarity/punch for Car Bluetooth, TWS Earbuds, Wired, USB, and Speaker. */
+    val adaptiveOutputAudio = MutableStateFlow(true)
+
+    /** Manual override or [AdaptiveOutputOverride.AUTO] for the active Float32 adaptive profile. */
+    val adaptiveOutputOverride = MutableStateFlow(
+        com.music.bitchord.playback.audio.AdaptiveOutputOverride.AUTO,
+    )
 
     /** Whether the interactive first-launch onboarding tour has been completed. */
     val onboardingCompleted = MutableStateFlow(true)
@@ -968,6 +982,16 @@ object AppSettings {
         }.getOrDefault(ThemeMode.DARK)
         nothingOsMode.value = prefs.getBoolean(KEY_NOTHING_OS_MODE, false)
         appIcon.value = AppIcon.fromId(prefs.getString(KEY_APP_ICON, null))
+        autoSeasonalIcons.value = prefs.getBoolean(KEY_AUTO_SEASONAL_ICONS, true)
+        manualBaseAppIcon.value = AppIcon.fromId(prefs.getString(KEY_MANUAL_BASE_APP_ICON, null))
+            .let { if (it.isSeasonal) AppIcon.DEFAULT else it }
+        adaptiveOutputAudio.value = prefs.getBoolean(KEY_ADAPTIVE_OUTPUT_AUDIO, true)
+        adaptiveOutputOverride.value = runCatching {
+            com.music.bitchord.playback.audio.AdaptiveOutputOverride.valueOf(
+                prefs.getString(KEY_ADAPTIVE_OUTPUT_OVERRIDE, null)
+                    ?: com.music.bitchord.playback.audio.AdaptiveOutputOverride.AUTO.name,
+            )
+        }.getOrDefault(com.music.bitchord.playback.audio.AdaptiveOutputOverride.AUTO)
         onboardingCompleted.value = if (!prefs.contains(KEY_ONBOARDING_COMPLETED)) {
             val isExistingUser = prefs.contains(KEY_THEME) || prefs.contains(KEY_QUALITY_WIFI)
             if (isExistingUser) {
@@ -1475,6 +1499,27 @@ object AppSettings {
     fun setAppIcon(value: AppIcon) {
         appIcon.value = value
         prefs.edit().putString(KEY_APP_ICON, value.id).apply()
+    }
+
+    fun setAutoSeasonalIcons(enabled: Boolean) {
+        autoSeasonalIcons.value = enabled
+        prefs.edit().putBoolean(KEY_AUTO_SEASONAL_ICONS, enabled).apply()
+    }
+
+    fun setManualBaseAppIcon(value: AppIcon) {
+        val clean = if (value.isSeasonal) AppIcon.DEFAULT else value
+        manualBaseAppIcon.value = clean
+        prefs.edit().putString(KEY_MANUAL_BASE_APP_ICON, clean.id).apply()
+    }
+
+    fun setAdaptiveOutputAudio(enabled: Boolean) {
+        adaptiveOutputAudio.value = enabled
+        prefs.edit().putBoolean(KEY_ADAPTIVE_OUTPUT_AUDIO, enabled).apply()
+    }
+
+    fun setAdaptiveOutputOverride(mode: com.music.bitchord.playback.audio.AdaptiveOutputOverride) {
+        adaptiveOutputOverride.value = mode
+        prefs.edit().putString(KEY_ADAPTIVE_OUTPUT_OVERRIDE, mode.name).apply()
     }
 
     fun setOnboardingCompleted(value: Boolean) {
@@ -2574,6 +2619,10 @@ private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_NOTHING_OS_MODE = "nothing_os_mode"
     private const val KEY_APP_ICON = "app_icon"
+    private const val KEY_AUTO_SEASONAL_ICONS = "auto_seasonal_icons"
+    private const val KEY_MANUAL_BASE_APP_ICON = "manual_base_app_icon"
+    private const val KEY_ADAPTIVE_OUTPUT_AUDIO = "adaptive_output_audio"
+    private const val KEY_ADAPTIVE_OUTPUT_OVERRIDE = "adaptive_output_override"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed_v1"
     private const val KEY_AURA_AI_UNLOCKED = "aura_ai_unlocked"
     private const val KEY_GROK_API_KEY = "grok_api_key"
@@ -2658,7 +2707,7 @@ private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_LISTENER_NICKNAME = "listener_nickname"
     private const val KEY_LAST_BACKUP_TIMESTAMP_MS = "last_backup_timestamp_ms"
 
-    const val CURRENT_WHATS_NEW_VERSION = 5
+    const val CURRENT_WHATS_NEW_VERSION = 6
 }
 
 

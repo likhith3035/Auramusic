@@ -1422,4 +1422,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">รุ่นฤดูหนาว</string>
+    <string name="app_icon_winter_desc">ไอคอนลูกโลกหิมะทรงกลมพร้อมคลื่นน้ำแข็ง</string>
+    <string name="app_icon_christmas">รุ่นคริสต์มาส</string>
+    <string name="app_icon_christmas_desc">ไอคอนเทศกาลทรงกลมพร้อมหมวกซานต้าและต้นคริสต์มาส</string>
+    <string name="auto_seasonal_icons">เปลี่ยนไอคอนตามฤดูกาลอัตโนมัติ</string>
+    <string name="auto_seasonal_icons_subtitle">สลับเป็นฤดูหนาว (1–20 ธ.ค., 27 ธ.ค.–5 ม.ค.) และคริสต์มาส (21–26 ธ.ค.) อัตโนมัติ</string>
+    <string name="adaptive_output_audio">ปรับเสียงตามอุปกรณ์เอาต์พุตอัตโนมัติ</string>
+    <string name="adaptive_output_audio_subtitle">ปรับแต่งบลูทูธในรถ หูฟังไร้สาย หูฟังมีสาย และลำโพงด้วย Float32</string>
+    <string name="adaptive_sound_profile">โปรไฟล์เสียง</string>
 </resources>

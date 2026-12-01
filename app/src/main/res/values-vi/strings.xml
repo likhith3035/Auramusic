@@ -1356,4 +1356,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">Phiên bản Mùa đông</string>
+    <string name="app_icon_winter_desc">Biểu tượng quả cầu tuyết tròn với sóng băng</string>
+    <string name="app_icon_christmas">Phiên bản Giáng sinh</string>
+    <string name="app_icon_christmas_desc">Biểu tượng lễ hội tròn với mũ Santa và cây thông</string>
+    <string name="auto_seasonal_icons">Tự động đổi biểu tượng theo mùa</string>
+    <string name="auto_seasonal_icons_subtitle">Tự động chuyển sang Mùa đông (1–20/12, 27/12–5/1) và Giáng sinh (21–26/12)</string>
+    <string name="adaptive_output_audio">Âm thanh thích ứng đầu ra</string>
+    <string name="adaptive_output_audio_subtitle">Tự động tinh chỉnh Bluetooth ô tô, tai nghe TWS, có dây và loa bằng Float32</string>
+    <string name="adaptive_sound_profile">Hồ sơ âm thanh</string>
 </resources>

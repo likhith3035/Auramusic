@@ -1440,4 +1440,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">Édition Hiver</string>
+    <string name="app_icon_winter_desc">Édition boule à neige ronde avec onde glacée</string>
+    <string name="app_icon_christmas">Édition Noël</string>
+    <string name="app_icon_christmas_desc">Édition festive ronde avec bonnet de Noël et sapin</string>
+    <string name="auto_seasonal_icons">Icônes saisonnières automatiques</string>
+    <string name="auto_seasonal_icons_subtitle">Bascule vers Hiver (1–20 déc., 27 déc.–5 janv.) et Noël (21–26 déc.) puis restaure votre icône</string>
+    <string name="adaptive_output_audio">Son adaptatif selon la sortie</string>
+    <string name="adaptive_output_audio_subtitle">Optimise autoradio Bluetooth, écouteurs TWS, casque filaire et haut-parleur en Float32</string>
+    <string name="adaptive_sound_profile">Profil audio</string>
 </resources>

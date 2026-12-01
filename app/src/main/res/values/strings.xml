@@ -337,6 +337,15 @@
     <string name="app_icon_glass_amethyst_desc">Electric violet glow on dark glass</string>
     <string name="app_icon_glass_prism">Prism Glass</string>
     <string name="app_icon_glass_prism_desc">Multicolor rainbow spectrum on dark glass</string>
+    <string name="app_icon_winter">Winter Edition</string>
+    <string name="app_icon_winter_desc">Round snow globe edition with frosted ice wave</string>
+    <string name="app_icon_christmas">Christmas Edition</string>
+    <string name="app_icon_christmas_desc">Round holiday edition with Santa hat and tree</string>
+    <string name="auto_seasonal_icons">Auto seasonal editions</string>
+    <string name="auto_seasonal_icons_subtitle">Switches smoothly to Winter (Dec 1–20, Dec 27–Jan 5) and Christmas (Dec 21–26), then restores your icon</string>
+    <string name="adaptive_output_audio">Adaptive output sound</string>
+    <string name="adaptive_output_audio_subtitle">Auto-tunes Car Bluetooth, TWS earbuds, wired headphones, and speaker in 32-bit float</string>
+    <string name="adaptive_sound_profile">Sound tuning profile</string>
     <string name="app_icon_updated">App icon updated to %1$s</string>
     <string name="full_screen_cover_art">Full-screen cover art</string>
     <string name="legacy_mesh_gradient">Legacy mesh gradient</string>

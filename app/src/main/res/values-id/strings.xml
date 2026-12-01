@@ -1416,4 +1416,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">Edisi Musim Dingin</string>
+    <string name="app_icon_winter_desc">Edisi bola salju bulat dengan gelombang es</string>
+    <string name="app_icon_christmas">Edisi Natal</string>
+    <string name="app_icon_christmas_desc">Edisi liburan bulat dengan topi Santa dan pohon</string>
+    <string name="auto_seasonal_icons">Ikon musiman otomatis</string>
+    <string name="auto_seasonal_icons_subtitle">Otomatis beralih ke Musim Dingin (1–20 Des, 27 Des–5 Jan) dan Natal (21–26 Des)</string>
+    <string name="adaptive_output_audio">Suara output adaptif</string>
+    <string name="adaptive_output_audio_subtitle">Otomatis menyesuaikan Bluetooth mobil, TWS, kabel, dan speaker dalam Float32</string>
+    <string name="adaptive_sound_profile">Profil suara</string>
 </resources>

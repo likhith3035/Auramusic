@@ -1439,4 +1439,13 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+    <string name="app_icon_winter">विंटर एडिशन</string>
+    <string name="app_icon_winter_desc">बर्फ़ीली लहर वाला गोल स्नो-ग्लोब आइकन</string>
+    <string name="app_icon_christmas">क्रिसमस एडिशन</string>
+    <string name="app_icon_christmas_desc">सांता कैप और ट्री वाला गोल हॉलिडे आइकन</string>
+    <string name="auto_seasonal_icons">ऑटो सीज़नल एडिशन</string>
+    <string name="auto_seasonal_icons_subtitle">तारीख़ के अनुसार विंटर (1–20 दिसं, 27 दिसं–5 जन) और क्रिसमस (21–26 दिसं) आइकन बदलता है</string>
+    <string name="adaptive_output_audio">अडैप्टिव आउटपुट साउंड</string>
+    <string name="adaptive_output_audio_subtitle">कार ब्लूटूथ, ईयरबड्स, वायर्ड और स्पीकर के लिए 32-bit float ट्यूनिंग</string>
+    <string name="adaptive_sound_profile">साउंड ट्यूनिंग प्रोफ़ाइल</string>
 </resources>
