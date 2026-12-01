@@ -1521,7 +1521,7 @@ private fun PartyChatMessageRow(
     val senderMember = state.members.firstOrNull { it.memberId == msg.senderId }
     val senderIsHost = senderMember?.isHost == true
     val senderIsAux = msg.senderId == state.auxMemberId
-    val senderIsFounder = msg.isFounder || senderMember?.isFounder == true || msg.senderName.equals("likki", ignoreCase = true)
+    val senderIsFounder = msg.isFounder || senderMember?.isFounder == true
 
     Column(
         modifier = Modifier.fillMaxWidth(),

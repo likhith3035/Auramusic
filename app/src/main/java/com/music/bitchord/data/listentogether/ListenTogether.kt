@@ -17,6 +17,9 @@ import com.music.bitchord.BitChordApplication
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.playback.audio.AdaptiveOutputOverride
+import com.music.bitchord.playback.audio.PartyAudioMix
+import com.music.bitchord.playback.audio.PartyChannelMode
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -222,7 +225,7 @@ object ListenTogether {
             get() = inParty && hostOnlyControl && you?.isHost != true && (auxMemberId == null || you?.memberId != auxMemberId)
 
         val isFounder: Boolean
-            get() = you?.isFounder == true || you?.displayName.equals("likki", ignoreCase = true)
+            get() = _godModeUnlocked.value || you?.isFounder == true
     }
 
     enum class DevLogTag(val label: String) {
@@ -256,6 +259,14 @@ object ListenTogether {
         val message: String,
         val senderName: String,
         val timestampMs: Long,
+    )
+
+    data class MemberMixState(
+        val volume: Float = 1f,
+        val channelMode: PartyChannelMode = PartyChannelMode.STEREO,
+        val offsetDeltaMs: Int = 0,
+        val adaptiveProfile: String = "KEEP",
+        val spatialOverride: String = "KEEP",
     )
 
     /** A refusal from the server, carrying the machine-readable half. */
@@ -349,6 +360,9 @@ object ListenTogether {
         }
     }
 
+    private val _godModeUnlocked = MutableStateFlow(false)
+    val godModeUnlocked: StateFlow<Boolean> = _godModeUnlocked.asStateFlow()
+
     private val _showDevConsole = MutableStateFlow(false)
     val showDevConsole: StateFlow<Boolean> = _showDevConsole.asStateFlow()
 
@@ -364,12 +378,43 @@ object ListenTogether {
     private val _godAnnouncement = MutableStateFlow<GodAnnouncement?>(null)
     val godAnnouncement: StateFlow<GodAnnouncement?> = _godAnnouncement.asStateFlow()
 
+    private val _memberMixMap = MutableStateFlow<Map<String, MemberMixState>>(emptyMap())
+    val memberMixMap: StateFlow<Map<String, MemberMixState>> = _memberMixMap.asStateFlow()
+
+    private val _guestsDucked = MutableStateFlow(false)
+    val guestsDucked: StateFlow<Boolean> = _guestsDucked.asStateFlow()
+    private var preDuckGuestVolumes: Map<String, Float> = emptyMap()
+
+    private val _remotePartyMix = MutableStateFlow(PartyAudioMix())
+    val remotePartyMix: StateFlow<PartyAudioMix> = _remotePartyMix.asStateFlow()
+
+    private val _remoteAudioOffsetMs = MutableStateFlow(0L)
+    val remoteAudioOffsetMs: StateFlow<Long> = _remoteAudioOffsetMs.asStateFlow()
+
+    private val _remoteAdaptiveOverride = MutableStateFlow<AdaptiveOutputOverride?>(null)
+    val remoteAdaptiveOverride: StateFlow<AdaptiveOutputOverride?> = _remoteAdaptiveOverride.asStateFlow()
+
+    private val _remoteSpatialOverride = MutableStateFlow<Boolean?>(null)
+    val remoteSpatialOverride: StateFlow<Boolean?> = _remoteSpatialOverride.asStateFlow()
+
+    private val _godBeatPulseCount = MutableStateFlow(0L)
+    val godBeatPulseCount: StateFlow<Long> = _godBeatPulseCount.asStateFlow()
+
     val clockOffsetMs: Long? get() = clock.offsetMs
     val roundTripMs: Long get() = clock.roundTripMs
     val isClockSynced: Boolean get() = clock.synced
 
+    fun unlockGodMode() {
+        _godModeUnlocked.value = true
+    }
+
+    fun lockGodMode() {
+        _godModeUnlocked.value = false
+        _showDevConsole.value = false
+    }
+
     fun setShowDevConsole(show: Boolean) {
-        if (show && _state.value.you?.isHost != true && !_state.value.isFounder) return
+        if (show && !_godModeUnlocked.value) return
         _showDevConsole.value = show
     }
 
@@ -382,7 +427,7 @@ object ListenTogether {
     }
 
     fun openDevSuite() {
-        if (_state.value.you?.isHost == true || _state.value.isFounder) {
+        if (_godModeUnlocked.value) {
             _showDevConsole.value = true
         }
     }
@@ -1393,6 +1438,14 @@ object ListenTogether {
             _sessionStartedAtMs.value = 0L
             _syncedTheme.value = null
             _godAnnouncement.value = null
+            _memberMixMap.value = emptyMap()
+            _guestsDucked.value = false
+            preDuckGuestVolumes = emptyMap()
+            _remotePartyMix.value = PartyAudioMix()
+            _remoteAudioOffsetMs.value = 0L
+            _remoteAdaptiveOverride.value = null
+            _remoteSpatialOverride.value = null
+            _godBeatPulseCount.value = 0L
             _framesSent.value = 0L
             _framesReceived.value = 0L
             _showDevConsole.value = false
@@ -1649,6 +1702,145 @@ object ListenTogether {
         send(frame)
     }
 
+    fun sendMemberMix(
+        targetMemberId: String,
+        mix: MemberMixState,
+        rampMs: Int = 600,
+        beatPulse: Boolean = false,
+    ) {
+        if (!_godModeUnlocked.value) return
+        val clampedVol = mix.volume.coerceIn(0f, 1f)
+        val clampedDelta = mix.offsetDeltaMs.coerceIn(-300, 300)
+        val normalizedMix = mix.copy(volume = clampedVol, offsetDeltaMs = clampedDelta)
+
+        val currentMembers = _state.value.members
+        if (targetMemberId == "all") {
+            _memberMixMap.update { existing ->
+                val mutable = existing.toMutableMap()
+                currentMembers.filter { !it.isHost }.forEach { m ->
+                    mutable[m.memberId] = normalizedMix
+                }
+                mutable
+            }
+        } else {
+            _memberMixMap.update { it + (targetMemberId to normalizedMix) }
+        }
+
+        val myId = _state.value.you?.memberId
+        if (targetMemberId == myId) {
+            applyIncomingMixPayload(
+                volume = clampedVol,
+                rampMs = rampMs,
+                channelMode = normalizedMix.channelMode.wireValue,
+                offsetDeltaMs = clampedDelta,
+                adaptiveProfile = normalizedMix.adaptiveProfile,
+                spatialOverride = normalizedMix.spatialOverride,
+                beatPulse = beatPulse,
+            )
+            return
+        }
+
+        val frame = buildJsonObject {
+            put("type", "member_mix")
+            put("targetMemberId", targetMemberId)
+            put("volume", clampedVol)
+            put("rampMs", rampMs.coerceIn(0, 4000))
+            put("channelMode", normalizedMix.channelMode.wireValue)
+            put("offsetDeltaMs", clampedDelta)
+            put("adaptiveProfile", normalizedMix.adaptiveProfile)
+            put("spatialOverride", normalizedMix.spatialOverride)
+            if (beatPulse) put("beatPulse", true)
+        }
+        send(frame)
+    }
+
+    fun duckAllGuests(duck: Boolean, duckLevel: Float = 0.2f, rampMs: Int = 600) {
+        if (!_godModeUnlocked.value) return
+        val guests = _state.value.members.filter { !it.isHost }
+        val existingMap = _memberMixMap.value
+        if (duck) {
+            preDuckGuestVolumes = guests.associate { m ->
+                m.memberId to (existingMap[m.memberId]?.volume ?: 1f)
+            }
+            _guestsDucked.value = true
+            guests.forEach { m ->
+                val cur = existingMap[m.memberId] ?: MemberMixState()
+                sendMemberMix(m.memberId, cur.copy(volume = duckLevel), rampMs = rampMs)
+            }
+        } else {
+            _guestsDucked.value = false
+            guests.forEach { m ->
+                val cur = existingMap[m.memberId] ?: MemberMixState()
+                val restored = preDuckGuestVolumes[m.memberId] ?: 1f
+                sendMemberMix(m.memberId, cur.copy(volume = restored), rampMs = rampMs)
+            }
+            preDuckGuestVolumes = emptyMap()
+        }
+    }
+
+    fun resetAllMemberMixes(rampMs: Int = 500) {
+        if (!_godModeUnlocked.value) return
+        _guestsDucked.value = false
+        preDuckGuestVolumes = emptyMap()
+        val defaultMix = MemberMixState()
+        _state.value.members.forEach { m ->
+            sendMemberMix(m.memberId, defaultMix, rampMs = rampMs)
+        }
+    }
+
+    fun triggerGodBeatPulse() {
+        if (!_godModeUnlocked.value) return
+        _godBeatPulseCount.update { it + 1L }
+        val frame = buildJsonObject {
+            put("type", "member_mix")
+            put("targetMemberId", "all")
+            put("beatPulse", true)
+        }
+        send(frame)
+    }
+
+    private fun applyIncomingMixPayload(
+        volume: Float?,
+        rampMs: Int?,
+        channelMode: String?,
+        offsetDeltaMs: Int?,
+        adaptiveProfile: String?,
+        spatialOverride: String?,
+        beatPulse: Boolean,
+    ) {
+        if (volume != null || channelMode != null) {
+            _remotePartyMix.update { current ->
+                PartyAudioMix(
+                    volume = volume?.coerceIn(0f, 1f) ?: current.volume,
+                    channelMode = if (channelMode != null) PartyChannelMode.fromWire(channelMode) else current.channelMode,
+                    rampMs = rampMs?.coerceIn(20, 4000) ?: current.rampMs,
+                )
+            }
+        }
+        if (offsetDeltaMs != null) {
+            _remoteAudioOffsetMs.value = offsetDeltaMs.toLong().coerceIn(-300L, 300L)
+        }
+        when (adaptiveProfile?.trim()?.uppercase()) {
+            null, "", "KEEP" -> Unit
+            "RESET" -> _remoteAdaptiveOverride.value = null
+            "AUTO" -> _remoteAdaptiveOverride.value = AdaptiveOutputOverride.AUTO
+            "CAR" -> _remoteAdaptiveOverride.value = AdaptiveOutputOverride.CAR
+            "TWS_EARBUDS", "BUDS" -> _remoteAdaptiveOverride.value = AdaptiveOutputOverride.TWS_EARBUDS
+            "WIRED_STUDIO", "STUDIO" -> _remoteAdaptiveOverride.value = AdaptiveOutputOverride.WIRED_STUDIO
+            "SPEAKER" -> _remoteAdaptiveOverride.value = AdaptiveOutputOverride.SPEAKER
+            "OFF", "BYPASS" -> _remoteAdaptiveOverride.value = AdaptiveOutputOverride.OFF
+        }
+        when (spatialOverride?.trim()?.uppercase()) {
+            null, "", "KEEP" -> Unit
+            "RESET" -> _remoteSpatialOverride.value = null
+            "ON" -> _remoteSpatialOverride.value = true
+            "OFF" -> _remoteSpatialOverride.value = false
+        }
+        if (beatPulse) {
+            _godBeatPulseCount.update { it + 1L }
+        }
+    }
+
     fun clearUnreadChat() {
         _unreadChatCount.value = 0
     }
@@ -1782,7 +1974,7 @@ object ListenTogether {
         if (!playback.isPlaying) return playback.positionMs
         val serverNow = clock.serverNowMs() ?: return playback.effectivePositionMs
         val elapsed = (serverNow - playback.anchorMs).coerceAtLeast(0)
-        val position = (playback.positionMs + elapsed + _audioOffsetMs.value).coerceAtLeast(0L)
+        val position = (playback.positionMs + elapsed + _audioOffsetMs.value + _remoteAudioOffsetMs.value).coerceAtLeast(0L)
         val duration = track.durationMs
         return if (duration != null) minOf(position, duration) else position
     }
@@ -2302,6 +2494,31 @@ object ListenTogether {
                         source = senderName,
                     )
                 }
+            }
+
+            "member_mix" -> {
+                val vol = frame["volume"]?.jsonPrimitive?.content?.toFloatOrNull()
+                val ramp = frame["rampMs"]?.jsonPrimitive?.content?.toIntOrNull()
+                val ch = frame["channelMode"]?.jsonPrimitive?.content
+                val delta = frame["offsetDeltaMs"]?.jsonPrimitive?.content?.toIntOrNull()
+                val ap = frame["adaptiveProfile"]?.jsonPrimitive?.content
+                val sp = frame["spatialOverride"]?.jsonPrimitive?.content
+                val pulse = frame["beatPulse"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+                applyIncomingMixPayload(
+                    volume = vol,
+                    rampMs = ramp,
+                    channelMode = ch,
+                    offsetDeltaMs = delta,
+                    adaptiveProfile = ap,
+                    spatialOverride = sp,
+                    beatPulse = pulse,
+                )
+                logDev(
+                    tag = DevLogTag.SYNC,
+                    level = DevLogLevel.INFO,
+                    message = "🎚 God mix applied: vol=${vol?.let { "${(it * 100).toInt()}%" } ?: "keep"} ch=${ch ?: "keep"} delta=${delta ?: 0}ms",
+                    source = frame["senderName"]?.jsonPrimitive?.content ?: "God Mode",
+                )
             }
         }
     }

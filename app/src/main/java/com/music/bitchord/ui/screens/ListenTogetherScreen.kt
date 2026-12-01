@@ -513,7 +513,8 @@ fun ListenTogetherScreen(
     }
 
     val showDevConsole by ListenTogether.showDevConsole.collectAsStateWithLifecycle()
-    if (showDevConsole) {
+    val godModeUnlocked by ListenTogether.godModeUnlocked.collectAsStateWithLifecycle()
+    if (showDevConsole && godModeUnlocked) {
         Dialog(
             onDismissRequest = { ListenTogether.dismissDevConsole() },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1021,13 +1022,14 @@ private fun InAParty(
             subtitle = "Review session stats and save as local playlist",
             onClick = onOpenRecap,
         )
-        if (state.isFounder) {
+        val godModeUnlocked by ListenTogether.godModeUnlocked.collectAsStateWithLifecycle()
+        if (godModeUnlocked) {
             RowDivider()
             SettingsRow(
                 icon = Icons.Rounded.Bolt,
                 title = "⚡ Developer Suite & Telemetry HUD",
                 subtitle = "Monospace live logs, RTT ping meter, NTP drift, and god controls",
-                onClick = onOpenDevConsole,
+                onClick = { ListenTogether.setShowDevConsole(true) },
             )
         }
     }

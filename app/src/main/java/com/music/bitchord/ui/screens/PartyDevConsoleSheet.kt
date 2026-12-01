@@ -41,7 +41,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Person
@@ -54,6 +56,8 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -104,7 +108,9 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.ListenTogether.DevLogLevel
 import com.music.bitchord.data.listentogether.ListenTogether.DevLogTag
+import com.music.bitchord.data.listentogether.ListenTogether.MemberMixState
 import com.music.bitchord.data.listentogether.ListenTogether.PartyDevLog
+import com.music.bitchord.playback.audio.PartyChannelMode
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,6 +136,8 @@ fun PartyDevConsoleSheet(
     val framesSent by ListenTogether.framesSent.collectAsStateWithLifecycle()
     val framesReceived by ListenTogether.framesReceived.collectAsStateWithLifecycle()
     val audioOffsetMs by ListenTogether.audioOffsetMs.collectAsStateWithLifecycle()
+    val memberMixMap by ListenTogether.memberMixMap.collectAsStateWithLifecycle()
+    val guestsDucked by ListenTogether.guestsDucked.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
@@ -209,12 +217,27 @@ fun PartyDevConsoleSheet(
                 }
             }
 
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Close Developer Console",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        ListenTogether.lockGodMode()
+                        Toast.makeText(context, "God Mode locked", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Lock God Mode",
+                        tint = FounderGold,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Developer Console",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -283,6 +306,31 @@ fun PartyDevConsoleSheet(
 
                 2 -> DevGodControlsTab(
                     state = state,
+                    memberMixMap = memberMixMap,
+                    guestsDucked = guestsDucked,
+                    onUpdateMemberMix = { memberId, mix, rampMs ->
+                        ListenTogether.sendMemberMix(memberId, mix, rampMs = rampMs)
+                    },
+                    onDuckGuests = { duck, rampMs ->
+                        ListenTogether.duckAllGuests(duck, rampMs = rampMs)
+                        Toast.makeText(
+                            context,
+                            if (duck) "Guests ducked to 20%" else "Restored guest volumes",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onResetAllMixes = { rampMs ->
+                        ListenTogether.resetAllMemberMixes(rampMs = rampMs)
+                        Toast.makeText(context, "Reset all room volumes to 100%", Toast.LENGTH_SHORT).show()
+                    },
+                    onBeatPulse = {
+                        ListenTogether.triggerGodBeatPulse()
+                        Toast.makeText(context, "Beat Drop Sync Fired!", Toast.LENGTH_SHORT).show()
+                    },
+                    onSyncEqTheme = { preset, palette ->
+                        ListenTogether.syncTheme(preset, palette)
+                        Toast.makeText(context, "Pushed $preset vibe to room!", Toast.LENGTH_SHORT).show()
+                    },
                     onBroadcastGodAnnouncement = { text ->
                         ListenTogether.broadcastGodAnnouncement(text)
                         Toast.makeText(context, "God Announcement Broadcasted!", Toast.LENGTH_SHORT).show()
@@ -856,7 +904,7 @@ private fun DevTelemetryTab(
 
                                 Spacer(Modifier.width(6.dp))
 
-                                if (member.isFounder || member.displayName.equals("likki", ignoreCase = true)) {
+                                if (member.isFounder) {
                                     Surface(
                                         shape = RoundedCornerShape(4.dp),
                                         color = FounderGold.copy(alpha = 0.2f),
@@ -931,6 +979,13 @@ private fun DevTelemetryTab(
 @Composable
 private fun DevGodControlsTab(
     state: ListenTogether.State,
+    memberMixMap: Map<String, MemberMixState>,
+    guestsDucked: Boolean,
+    onUpdateMemberMix: (String, MemberMixState, Int) -> Unit,
+    onDuckGuests: (Boolean, Int) -> Unit,
+    onResetAllMixes: (Int) -> Unit,
+    onBeatPulse: () -> Unit,
+    onSyncEqTheme: (String, String) -> Unit,
     onBroadcastGodAnnouncement: (String) -> Unit,
     onForceResync: () -> Unit,
     onMasterSkip: () -> Unit,
@@ -938,6 +993,8 @@ private fun DevGodControlsTab(
     onSetAux: (String?) -> Unit,
 ) {
     var announcementText by remember { mutableStateOf("") }
+    var smoothFade by remember { mutableStateOf(true) }
+    val rampMs = if (smoothFade) 750 else 30
 
     Column(
         modifier = Modifier
@@ -946,6 +1003,133 @@ private fun DevGodControlsTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Multi-Device Room Volume & Sound Mixer
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = BorderStroke(1.2.dp, FounderGold.copy(alpha = 0.6f))
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(FounderGold.copy(alpha = 0.2f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = FounderGold,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "GOD MODE ROOM MIXER",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Black,
+                                color = FounderGold,
+                            )
+                            Text(
+                                text = "Independent volume, L/R array, acoustic profile & lag nudge",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Master quick bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { onDuckGuests(!guestsDucked, rampMs) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (guestsDucked) EmeraldStatus else AmberStatus,
+                            contentColor = Color.Black,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = if (guestsDucked) "Restore Mix" else "Duck Guests (20%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    FilterChip(
+                        selected = smoothFade,
+                        onClick = { smoothFade = !smoothFade },
+                        label = { Text(if (smoothFade) "Fade 0.8s" else "Instant", fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = FounderGold.copy(alpha = 0.22f),
+                            selectedLabelColor = FounderGold,
+                        ),
+                    )
+
+                    OutlinedButton(
+                        onClick = onBeatPulse,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CyanTag.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = CyanTag, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Beat Pulse", fontSize = 11.sp, color = CyanTag, fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = { onResetAllMixes(rampMs) },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text("Reset All", fontSize = 11.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                if (state.members.isEmpty()) {
+                    Text(
+                        text = "Join or create a room to manage listener audio levels.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        state.members.forEach { member ->
+                            val isSelf = member.memberId == state.you?.memberId
+                            val savedMix = memberMixMap[member.memberId] ?: MemberMixState()
+                            MemberMixerStrip(
+                                name = member.displayName,
+                                isSelf = isSelf,
+                                isHost = member.isHost,
+                                mix = savedMix,
+                                onMixChange = { updated ->
+                                    onUpdateMemberMix(member.memberId, updated, rampMs)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // God Announcement Broadcaster
         Card(
             shape = RoundedCornerShape(16.dp),
@@ -1083,6 +1267,37 @@ private fun DevGodControlsTab(
                     Spacer(Modifier.width(8.dp))
                     Text("Force Master Clock NTP Resync", fontWeight = FontWeight.Bold)
                 }
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = "PUSH ROOM VIBE (EQ + THEME)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "Bass Boost" to "neon_bass",
+                        "Club" to "club_gold",
+                        "Vocal Clarity" to "crystal_air",
+                        "Flat Reset" to "default",
+                    ).forEach { (preset, palette) ->
+                        OutlinedButton(
+                            onClick = { onSyncEqTheme(preset, palette) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(preset, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
 
@@ -1169,6 +1384,200 @@ private fun DevGodControlsTab(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberMixerStrip(
+    name: String,
+    isSelf: Boolean,
+    isHost: Boolean,
+    mix: MemberMixState,
+    onMixChange: (MemberMixState) -> Unit,
+) {
+    var sliderValue by remember(mix.volume) { mutableFloatStateOf(mix.volume) }
+    var lastDispatchMs by remember { mutableStateOf(0L) }
+    val isMuted = sliderValue <= 0.01f
+    val pct = (sliderValue * 100f).toInt().coerceIn(0, 100)
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        border = BorderStroke(
+            0.8.dp,
+            if (isMuted) RoseStatus.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = name + if (isSelf) " (You)" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isHost) {
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = CyanTag.copy(alpha = 0.18f),
+                        ) {
+                            Text(
+                                text = "HOST",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CyanTag,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isMuted) "MUTED" else "$pct%",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (isMuted) RoseStatus else FounderGold,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = {
+                            val nextVol = if (isMuted) 1f else 0f
+                            sliderValue = nextVol
+                            onMixChange(mix.copy(volume = nextVol))
+                        },
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                            contentDescription = if (isMuted) "Unmute" else "Mute",
+                            tint = if (isMuted) RoseStatus else EmeraldStatus,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            Slider(
+                value = sliderValue,
+                onValueChange = { v ->
+                    sliderValue = v
+                    val now = System.currentTimeMillis()
+                    if (now - lastDispatchMs >= 130L) {
+                        lastDispatchMs = now
+                        onMixChange(mix.copy(volume = v))
+                    }
+                },
+                onValueChangeFinished = {
+                    onMixChange(mix.copy(volume = sliderValue))
+                },
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = if (isMuted) RoseStatus else FounderGold,
+                    activeTrackColor = if (isMuted) RoseStatus else FounderGold,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            )
+
+            // Extra God controls: Multi-Phone Stereo Channel, Acoustic Profile, Lag Nudge
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PartyChannelMode.entries.forEach { mode ->
+                    val selected = mix.channelMode == mode
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onMixChange(mix.copy(channelMode = mode)) },
+                        label = { Text(mode.shortLabel, fontSize = 10.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = CyanTag.copy(alpha = 0.22f),
+                            selectedLabelColor = CyanTag,
+                        ),
+                        modifier = Modifier.height(28.dp),
+                    )
+                }
+
+                listOf(
+                    "KEEP" to "Sound:Keep",
+                    "CAR" to "Car",
+                    "TWS_EARBUDS" to "Buds",
+                    "SPEAKER" to "Spk",
+                    "RESET" to "UserDef",
+                ).forEach { (code, label) ->
+                    val selected = mix.adaptiveProfile == code && code != "RESET"
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onMixChange(mix.copy(adaptiveProfile = code)) },
+                        label = { Text(label, fontSize = 10.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VioletTag.copy(alpha = 0.22f),
+                            selectedLabelColor = VioletTag,
+                        ),
+                        modifier = Modifier.height(28.dp),
+                    )
+                }
+
+                // Sync Lag Micro-Nudge (-250ms .. +250ms)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "-50",
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = CyanTag,
+                            modifier = Modifier
+                                .clickable {
+                                    onMixChange(mix.copy(offsetDeltaMs = (mix.offsetDeltaMs - 50).coerceIn(-250, 250)))
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                        Text(
+                            text = "${if (mix.offsetDeltaMs >= 0) "+" else ""}${mix.offsetDeltaMs}ms",
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .clickable { onMixChange(mix.copy(offsetDeltaMs = 0)) }
+                                .padding(horizontal = 4.dp),
+                        )
+                        Text(
+                            text = "+50",
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = CyanTag,
+                            modifier = Modifier
+                                .clickable {
+                                    onMixChange(mix.copy(offsetDeltaMs = (mix.offsetDeltaMs + 50).coerceIn(-250, 250)))
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
                     }
                 }
             }

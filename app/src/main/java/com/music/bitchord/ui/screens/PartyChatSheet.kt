@@ -159,15 +159,45 @@ fun PartyChatSheet(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val showDevConsole by ListenTogether.showDevConsole.collectAsStateWithLifecycle()
+    val godModeUnlocked by ListenTogether.godModeUnlocked.collectAsStateWithLifecycle()
     val activeGodAnnouncement by ListenTogether.godAnnouncement.collectAsStateWithLifecycle()
+    val godBeatPulseCount by ListenTogether.godBeatPulseCount.collectAsStateWithLifecycle()
     val typingUsers by ListenTogether.typingUsers.collectAsStateWithLifecycle()
     var filterJukeboxOnly by remember { mutableStateOf(false) }
     var selectedLightboxImageUrl by remember { mutableStateOf<String?>(null) }
     var selectedMessageForMenu by remember { mutableStateOf<PartyChatMessage?>(null) }
+    var showGodPinDialog by remember { mutableStateOf(false) }
+    var beatPulseFlash by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val hapticFeedback = androidx.compose.ui.platform.LocalHapticFeedback.current
     var replyingTo by remember { mutableStateOf<PartyChatMessage?>(null) }
     var inputText by remember { mutableStateOf("") }
     var isCompressingPhoto by remember { mutableStateOf(false) }
+
+    LaunchedEffect(godBeatPulseCount) {
+        if (godBeatPulseCount > 0L) {
+            hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            beatPulseFlash = true
+            kotlinx.coroutines.delay(550L)
+            beatPulseFlash = false
+        }
+    }
+
+    fun submitChatInput() {
+        val trimmed = inputText.trim()
+        if (trimmed.isBlank()) return
+        if (com.music.bitchord.data.ai.AuraAccessGate.isAdminTelemetryUnlockCode(trimmed)) {
+            inputText = ""
+            showGodPinDialog = true
+            return
+        }
+        ListenTogether.sendChatMessage(
+            text = trimmed,
+            replyTo = replyingTo,
+        )
+        inputText = ""
+        replyingTo = null
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -325,7 +355,7 @@ fun PartyChatSheet(
                 )
             }
 
-            if (state.you?.isHost == true || state.you?.isFounder == true) {
+            if (godModeUnlocked) {
                 Spacer(Modifier.weight(1f))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -352,6 +382,27 @@ fun PartyChatSheet(
                         )
                     }
                 }
+            }
+        }
+
+        // Beat drop strobe indicator from God Mode
+        AnimatedVisibility(visible = beatPulseFlash) {
+            Surface(
+                color = Color(0xFFFFB300).copy(alpha = 0.2f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, Color(0xFFFFB300)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "⚡ BEAT DROP SYNC",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFFFB300),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
             }
         }
 
@@ -535,7 +586,7 @@ fun PartyChatSheet(
                         val senderMember = state.members.firstOrNull { it.memberId == msg.senderId }
                         val senderIsHost = senderMember?.isHost == true
                         val senderIsAux = msg.senderId == state.auxMemberId
-                        val senderIsFounder = msg.isFounder || senderMember?.isFounder == true || msg.senderName.equals("likki", ignoreCase = true)
+                        val senderIsFounder = msg.isFounder || senderMember?.isFounder == true
                         ChatMessageBubble(
                             message = msg,
                             isMe = isMe,
@@ -961,16 +1012,7 @@ fun PartyChatSheet(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (inputText.isNotBlank()) {
-                                ListenTogether.sendChatMessage(
-                                    text = inputText.trim(),
-                                    replyTo = replyingTo,
-                                )
-                                inputText = ""
-                                replyingTo = null
-                            }
-                        }
+                        onSend = { submitChatInput() }
                     ),
                     modifier = Modifier.weight(1f),
                     decorationBox = { innerTextField ->
@@ -987,16 +1029,7 @@ fun PartyChatSheet(
 
                 // Send Button
                 IconButton(
-                    onClick = {
-                        if (inputText.isNotBlank()) {
-                            ListenTogether.sendChatMessage(
-                                text = inputText.trim(),
-                                replyTo = replyingTo,
-                            )
-                            inputText = ""
-                            replyingTo = null
-                        }
-                    },
+                    onClick = { submitChatInput() },
                     enabled = inputText.isNotBlank(),
                     modifier = Modifier.size(38.dp),
                 ) {
@@ -1294,7 +1327,18 @@ fun PartyChatSheet(
         )
     }
 
-    if (showDevConsole) {
+    if (showGodPinDialog) {
+        com.music.bitchord.ui.screens.settings.AuraAdminPinDialog(
+            onDismiss = { showGodPinDialog = false },
+            onSuccess = {
+                showGodPinDialog = false
+                ListenTogether.unlockGodMode()
+                ListenTogether.setShowDevConsole(true)
+            },
+        )
+    }
+
+    if (showDevConsole && godModeUnlocked) {
         Dialog(
             onDismissRequest = {
                 ListenTogether.dismissDevConsole()

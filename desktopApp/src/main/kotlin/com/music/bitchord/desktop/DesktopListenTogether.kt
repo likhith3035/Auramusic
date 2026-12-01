@@ -299,6 +299,9 @@ internal object DesktopListenTogether {
     private val _syncedTheme = MutableStateFlow<PartySyncedTheme?>(null)
     val syncedTheme: StateFlow<PartySyncedTheme?> = _syncedTheme.asStateFlow()
 
+    private val _remoteVolumeMultiplier = MutableStateFlow(1f)
+    val remoteVolumeMultiplier: StateFlow<Float> = _remoteVolumeMultiplier.asStateFlow()
+
     var lastCompletedSessionHistory: List<PartySessionTrack> = emptyList()
         private set
     var lastCompletedSessionDurationMs: Long = 0L
@@ -338,7 +341,9 @@ internal object DesktopListenTogether {
             val staleCode = persistence.string(KEY_CODE)
             val staleToken = persistence.string(KEY_TOKEN)
             val staleServer = persistence.string(KEY_ACTIVE_SERVER).ifBlank { defaultHttpBase() }
-            persistence.saveString(KEY_CODE, "")
+            _syncedTheme.value = null
+        _remoteVolumeMultiplier.value = 1f
+        persistence.saveString(KEY_CODE, "")
             persistence.saveString(KEY_TOKEN, "")
             persistence.saveString(KEY_ACTIVE_SERVER, "")
             if (staleCode.isNotBlank() && staleToken.isNotBlank()) {
@@ -535,6 +540,8 @@ internal object DesktopListenTogether {
         } else 0L
         lastCompletedSessionHistory = _sessionHistory.value
         lastCompletedSessionDurationMs = elapsedDurationMs
+        _syncedTheme.value = null
+        _remoteVolumeMultiplier.value = 1f
         persistence.saveString(KEY_CODE, "")
         persistence.saveString(KEY_TOKEN, "")
         persistence.saveString(KEY_ACTIVE_SERVER, "")
@@ -1246,6 +1253,13 @@ internal object DesktopListenTogether {
                 val preset = frame["presetName"]?.jsonPrimitive?.content.orEmpty()
                 val palette = frame["palette"]?.jsonPrimitive?.content.orEmpty()
                 _syncedTheme.value = PartySyncedTheme(presetName = preset, palette = palette)
+            }
+
+            "member_mix" -> {
+                val vol = frame["volume"]?.jsonPrimitive?.content?.toFloatOrNull()
+                if (vol != null) {
+                    _remoteVolumeMultiplier.value = vol.coerceIn(0f, 1f)
+                }
             }
 
             "error" -> {
