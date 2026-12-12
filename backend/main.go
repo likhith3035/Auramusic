@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -70,8 +71,12 @@ func main() {
 	mux.HandleFunc("GET /api/stats/live/badge.svg", handleLiveBadge)
 	mux.HandleFunc("GET /stats", handleStatsDashboard)
 
-	// Web invite endpoint
+	// Web invite & shared music deep-link landing endpoints
 	mux.HandleFunc("GET /invite/{code}", handleInviteLanding)
+	mux.HandleFunc("GET /watch", handleMediaShareLanding)
+	mux.HandleFunc("GET /playlist", handleMediaShareLanding)
+	mux.HandleFunc("GET /browse/{id}", handleMediaShareLanding)
+	mux.HandleFunc("GET /channel/{id}", handleMediaShareLanding)
 	mux.HandleFunc("GET /.well-known/assetlinks.json", handleAssetLinks)
 
 	// WebSocket endpoint
@@ -1600,10 +1605,10 @@ var inviteTemplate = template.Must(template.New("invite").Parse(`<!DOCTYPE html>
             </div>
 
             <div class="btn-group">
-                <button type="button" class="btn btn-primary" id="openAppBtn" onclick="launchApp()">
+                <a class="btn btn-primary" id="openAppBtn" href="{{.IntentURI}}">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
                     <span>Open in AuraMusic</span>
-                </button>
+                </a>
                 <button type="button" class="btn btn-secondary" onclick="copyAndLaunch()">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
                     <span>Copy Code & Launch</span>
@@ -1630,9 +1635,6 @@ var inviteTemplate = template.Must(template.New("invite").Parse(`<!DOCTYPE html>
                 function launchApp() {
                     if (/Android/i.test(navigator.userAgent)) {
                         window.location.href = intentUri;
-                        setTimeout(function() {
-                            window.location.href = deepLink;
-                        }, 800);
                     } else {
                         window.location.href = deepLink;
                     }
@@ -1676,40 +1678,57 @@ var inviteTemplate = template.Must(template.New("invite").Parse(`<!DOCTYPE html>
                 <div class="code-label">Party Code</div>
                 <div class="code-val" style="color: #64748b;">{{.Code}}</div>
             </div>
+            {{if .SafeDeepLink}}
+            <div class="btn-group">
+                <a class="btn btn-primary" href="{{.IntentURI}}">
+                    <span>Open in AuraMusic Anyway</span>
+                </a>
+            </div>
+            {{end}}
             <p class="footer-note">
                 Please ask the host for a new invite link or create a new room in <a href="https://github.com/likhith3035/Auramusic/releases" target="_blank" rel="noopener">AuraMusic</a>.
+                {{if .SafeDeepLink}}<br>Direct link: <a href="{{.SafeDeepLink}}">{{.DeepLink}}</a>.{{end}}
             </p>
         {{end}}
     </div>
 </body>
 </html>`))
 
+func assetLinkFingerprints() []string {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(fp string) {
+		fp = strings.ToUpper(strings.TrimSpace(fp))
+		if fp != "" && !seen[fp] {
+			seen[fp] = true
+			out = append(out, fp)
+		}
+	}
+	// Primary local/release APK signing key and upstream CI key fallback.
+	add("1D:8E:69:CB:85:FC:E0:D2:0F:B9:32:86:5A:E4:BE:52:07:96:0D:B0:E9:6D:6F:24:F3:88:CF:6D:14:34:4F:54")
+	add("23:A0:A3:BB:61:A8:14:4E:99:99:91:DE:33:DE:4B:23:4F:91:BB:06:51:75:A8:47:67:8B:D3:53:77:FF:2C:AE")
+	for _, extra := range strings.Split(os.Getenv("JAM_ANDROID_SHA256"), ",") {
+		add(extra)
+	}
+	return out
+}
+
 func handleAssetLinks(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+	fingerprints := assetLinkFingerprints()
+	packages := []string{"com.music.bitchord", "com.dev.bitchord"}
+	entries := make([]map[string]interface{}, 0, len(packages))
+	for _, pkg := range packages {
+		entries = append(entries, map[string]interface{}{
+			"relation": []string{"delegate_permission/common.handle_all_urls"},
+			"target": map[string]interface{}{
+				"namespace":                "android_app",
+				"package_name":             pkg,
+				"sha256_cert_fingerprints": fingerprints,
+			},
+		})
+	}
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`[
-  {
-    "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "com.music.bitchord",
-      "sha256_cert_fingerprints": [
-        "23:A0:A3:BB:61:A8:14:4E:99:99:91:DE:33:DE:4B:23:4F:91:BB:06:51:75:A8:47:67:8B:D3:53:77:FF:2C:AE"
-      ]
-    }
-  },
-  {
-    "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "com.dev.bitchord",
-      "sha256_cert_fingerprints": [
-        "23:A0:A3:BB:61:A8:14:4E:99:99:91:DE:33:DE:4B:23:4F:91:BB:06:51:75:A8:47:67:8B:D3:53:77:FF:2C:AE"
-      ]
-    }
-  }
-]`))
+	jsonResponse(w, http.StatusOK, entries)
 }
 
 func requestOrigin(r *http.Request) string {
@@ -1746,23 +1765,28 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p := store.Find(code)
-	if p == nil {
-		w.WriteHeader(http.StatusNotFound)
-		_ = inviteTemplate.Execute(w, invitePageData{
-			Code:     code,
-			IsActive: false,
-		})
-		return
-	}
-
 	deepLink := fmt.Sprintf("auramusic://party/%s?server=%s", url.PathEscape(code), url.QueryEscape(origin))
-	// Generic intent format with fallback, ensuring alternative package names / dev builds can still match:
-	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=auramusic;package=com.music.bitchord;S.browser_fallback_url=%s;end",
+	// Omit explicit package= so both prod (com.music.bitchord) and dev (com.dev.bitchord)
+	// builds resolve auramusic:// via Chrome's intent:// handler.
+	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=auramusic;S.browser_fallback_url=%s;end",
 		url.PathEscape(code),
 		url.QueryEscape(origin),
 		url.QueryEscape("https://github.com/likhith3035/Auramusic/releases"),
 	)
+
+	p := store.Find(code)
+	if p == nil {
+		w.WriteHeader(http.StatusNotFound)
+		_ = inviteTemplate.Execute(w, invitePageData{
+			Code:         code,
+			DeepLink:     deepLink,
+			IntentURI:    template.URL(intentURI),
+			SafeDeepLink: template.URL(deepLink),
+			ServerOrigin: origin,
+			IsActive:     false,
+		})
+		return
+	}
 	qrCodeUrl := fmt.Sprintf("https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=%s&bgcolor=255-255-255&color=11-11-18",
 		url.QueryEscape(deepLink),
 	)
@@ -1789,6 +1813,112 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 		MemberCount:       memberCount,
 		IsActive:          true,
 		QrCodeUrl:         template.URL(qrCodeUrl),
+	})
+}
+
+type mediaSharePageData struct {
+	Kind         string
+	Label        string
+	DeepLink     template.URL
+	IntentURI    template.URL
+	ThumbnailURL string
+}
+
+var mediaShareTemplate = template.Must(template.New("mediaShare").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AuraMusic — {{.Kind}}</title>
+  <meta property="og:title" content="Shared via AuraMusic">
+  <meta property="og:description" content="Open this {{.Kind}} directly in AuraMusic or download the latest Android APK.">
+  {{if .ThumbnailURL}}<meta property="og:image" content="{{.ThumbnailURL}}">{{end}}
+  <style>
+    body{margin:0;background:#07080b;color:#f3f4f8;font-family:system-ui,-apple-system,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+    .card{max-width:420px;width:100%;background:#0d0f15;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:26px;text-align:center}
+    img{width:100%;max-width:220px;border-radius:14px;margin-bottom:18px}
+    .k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#06e6ff;margin-bottom:8px}
+    h1{font-size:24px;margin:0 0 8px}
+    p{color:#9096a8;font-size:14px;margin:0 0 22px}
+    .btn{display:block;padding:13px 18px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;margin-bottom:10px}
+    .pri{background:#f3f4f8;color:#07080b}
+    .sec{background:#131620;color:#f3f4f8;border:1px solid rgba(255,255,255,.16)}
+  </style>
+</head>
+<body>
+  <div class="card">
+    {{if .ThumbnailURL}}<img src="{{.ThumbnailURL}}" alt="Cover art">{{end}}
+    <div class="k">Shared via AuraMusic</div>
+    <h1>{{.Kind}}</h1>
+    <p>{{.Label}}</p>
+    <a id="openBtn" class="btn pri" href="{{.IntentURI}}">Open in AuraMusic</a>
+    <a class="btn sec" href="https://github.com/likhith3035/Auramusic/releases" target="_blank" rel="noopener">Download AuraMusic APK</a>
+  </div>
+  <script>
+    if (!/Android/i.test(navigator.userAgent)) {
+      var b = document.getElementById('openBtn');
+      if (b) b.setAttribute('href', {{printf "%q" .DeepLink}});
+    }
+  </script>
+</body>
+</html>`))
+
+func handleMediaShareLanding(w http.ResponseWriter, r *http.Request) {
+	if webOrigin := strings.TrimRight(strings.TrimSpace(os.Getenv("AURA_WEB_ORIGIN")), "/"); webOrigin != "" {
+		target := webOrigin + r.URL.RequestURI()
+		http.Redirect(w, r, target, http.StatusFound)
+		return
+	}
+
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	schemePath := path
+	if r.URL.RawQuery != "" {
+		schemePath += "?" + r.URL.RawQuery
+	}
+
+	kind := "Music"
+	label := "Open this shared link inside AuraMusic."
+	thumb := ""
+	switch {
+	case strings.HasPrefix(path, "watch"):
+		kind = "Shared Track"
+		if v := strings.TrimSpace(r.URL.Query().Get("v")); v != "" {
+			thumb = "https://i.ytimg.com/vi/" + url.PathEscape(v) + "/hqdefault.jpg"
+			label = "Track ID: " + v
+		}
+	case strings.HasPrefix(path, "playlist"):
+		kind = "Shared Playlist"
+		if listID := strings.TrimSpace(r.URL.Query().Get("list")); listID != "" {
+			label = "Playlist: " + listID
+		}
+	case strings.HasPrefix(path, "channel"):
+		kind = "Shared Artist"
+		if id := r.PathValue("id"); id != "" {
+			label = "Artist Channel: " + id
+		}
+	case strings.HasPrefix(path, "browse"):
+		kind = "Shared Collection"
+		if id := r.PathValue("id"); id != "" {
+			label = "Collection: " + id
+		}
+	}
+
+	deepLink := "auramusic://" + schemePath
+	fallbackURL := "https://github.com/likhith3035/Auramusic/releases"
+	intentURI := fmt.Sprintf(
+		"intent://%s#Intent;scheme=auramusic;S.browser_fallback_url=%s;end",
+		schemePath,
+		url.QueryEscape(fallbackURL),
+	)
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = mediaShareTemplate.Execute(w, mediaSharePageData{
+		Kind:         kind,
+		Label:        label,
+		DeepLink:     template.URL(deepLink),
+		IntentURI:    template.URL(intentURI),
+		ThumbnailURL: thumb,
 	})
 }
 

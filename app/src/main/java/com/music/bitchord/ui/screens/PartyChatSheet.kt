@@ -25,8 +25,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
@@ -104,6 +111,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -236,8 +244,19 @@ fun PartyChatSheet(
     )
 
     var isSearchDrawerOpen by remember { mutableStateOf(false) }
+    var searchDrawerSpoilerMode by remember { mutableStateOf(false) }
+    var isChatFilterOpen by remember { mutableStateOf(false) }
+    var chatFilterQuery by remember { mutableStateOf("") }
+    var isPlusTrayOpen by remember { mutableStateOf(false) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var voiceRecordingElapsedMs by remember { mutableLongStateOf(0L) }
+    var showCreatePollDialog by remember { mutableStateOf(false) }
+    var showCreateTriviaDialog by remember { mutableStateOf(false) }
+    var showRecapSheet by remember { mutableStateOf(false) }
     var isSoundboardOpen by remember { mutableStateOf(false) }
     var activeSoundbiteToast by remember { mutableStateOf<PartySoundbite?>(null) }
+    var unreadWhileScrolledUp by remember { mutableStateOf(0) }
+    var previousMsgCount by remember { mutableStateOf(messages.size) }
 
     // Clear unread badge when chat sheet is open
     LaunchedEffect(Unit) {
@@ -255,11 +274,29 @@ fun PartyChatSheet(
         }
     }
 
-    // Scroll to bottom on new messages
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+    val isAtBottom by androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total == 0 || lastVisible >= total - 2
         }
+    }
+
+    // Smart auto-scroll: only auto-scroll if user is already near bottom; otherwise count unread
+    LaunchedEffect(messages.size) {
+        val added = (messages.size - previousMsgCount).coerceAtLeast(0)
+        previousMsgCount = messages.size
+        if (messages.isNotEmpty()) {
+            if (isAtBottom) {
+                unreadWhileScrolledUp = 0
+                listState.animateScrollToItem(messages.size - 1)
+            } else if (added > 0) {
+                unreadWhileScrolledUp += added
+            }
+        }
+    }
+    LaunchedEffect(isAtBottom) {
+        if (isAtBottom) unreadWhileScrolledUp = 0
     }
 
     Column(
@@ -310,22 +347,92 @@ fun PartyChatSheet(
                 )
             }
 
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.close),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        isChatFilterOpen = !isChatFilterOpen
+                        if (!isChatFilterOpen) chatFilterQuery = ""
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search messages",
+                        tint = if (isChatFilterOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
-        // Filter Tabs: All vs Jukebox Only
+        // Expandable In-Chat Search Input
+        AnimatedVisibility(visible = isChatFilterOpen) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    BasicTextField(
+                        value = chatFilterQuery,
+                        onValueChange = { chatFilterQuery = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (chatFilterQuery.isEmpty()) {
+                                Text(
+                                    text = "Filter messages, tracks or @mentions...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                )
+                            }
+                            inner()
+                        },
+                    )
+                    if (chatFilterQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { chatFilterQuery = "" },
+                            modifier = Modifier.size(24.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear filter",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter Tabs: All vs Jukebox Only (horizontally scrollable so chips never wrap/overflow)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -535,7 +642,18 @@ fun PartyChatSheet(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            val displayMessages = if (filterJukeboxOnly) messages.filter { it.song != null } else messages
+            val filterTrim = chatFilterQuery.trim().lowercase()
+            val displayMessages = remember(messages, filterJukeboxOnly, filterTrim) {
+                messages.filter { msg ->
+                    val passJukebox = !filterJukeboxOnly || msg.song != null
+                    val passQuery = filterTrim.isBlank() ||
+                        msg.senderName.lowercase().contains(filterTrim) ||
+                        PartyChatCodec.readablePreview(msg.text).lowercase().contains(filterTrim) ||
+                        (msg.song?.title?.lowercase()?.contains(filterTrim) == true) ||
+                        (msg.song?.artist?.lowercase()?.contains(filterTrim) == true)
+                    passJukebox && passQuery
+                }
+            }
             if (displayMessages.isEmpty() && !isSearchDrawerOpen) {
                 Column(
                     modifier = Modifier
@@ -638,12 +756,60 @@ fun PartyChatSheet(
                         )
                     }
                 }
+
+                // Floating Jump to Latest Pill
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isAtBottom && displayMessages.isNotEmpty() && !isSearchDrawerOpen,
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 12.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                unreadWhileScrolledUp = 0
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem((displayMessages.size - 1).coerceAtLeast(0))
+                                }
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDownward,
+                                contentDescription = "Jump to latest",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            if (unreadWhileScrolledUp > 0) {
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "$unreadWhileScrolledUp new",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            // Inline YouTube Music Search Overlay
+            // Inline YouTube Music Search Overlay (kept inside Box so bottom bar stays anchored)
             if (isSearchDrawerOpen) {
                 PartySongSearchDrawer(
-                    onClose = { isSearchDrawerOpen = false },
+                    onClose = {
+                        isSearchDrawerOpen = false
+                        searchDrawerSpoilerMode = false
+                    },
                     onSelectSong = { song ->
                         val rec = PartySongRecommendation(
                             videoId = song.videoId,
@@ -653,12 +819,17 @@ fun PartyChatSheet(
                             durationSec = null,
                         )
                         ListenTogether.sendChatMessage(
-                            text = "🎶 Suggested: ${song.title}",
+                            text = if (searchDrawerSpoilerMode) {
+                                PartyChatCodec.encodeSpoilerText("")
+                            } else {
+                                "🎶 Suggested: ${song.title}"
+                            },
                             song = rec,
                             replyTo = replyingTo,
                         )
                         replyingTo = null
                         isSearchDrawerOpen = false
+                        searchDrawerSpoilerMode = false
                     },
                 )
             }
@@ -760,7 +931,7 @@ fun PartyChatSheet(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = target.text.ifBlank { target.song?.title ?: "Recommendation" },
+                                text = PartyChatCodec.readablePreview(target.text).ifBlank { target.song?.title ?: "Recommendation" },
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -885,6 +1056,60 @@ fun PartyChatSheet(
             }
         }
 
+        // @Mention Autocomplete Bar above composer
+        val activeMentionQuery = PartyChatCodec.extractActiveMentionQuery(inputText)
+        if (activeMentionQuery != null) {
+            MentionSuggestionsStrip(
+                members = state.members,
+                query = activeMentionQuery,
+                myMemberId = state.you?.memberId,
+                onSelect = { member ->
+                    inputText = PartyChatCodec.applyMentionReplacement(inputText, member.displayName)
+                },
+            )
+        }
+
+        // Expandable + Extras Tray (Share Moment, Live Poll, Mystery Track)
+        JamVoiceRecordingBanner(
+            recording = isRecordingVoice,
+            elapsedMs = voiceRecordingElapsedMs,
+        )
+
+        ChatPlusExtrasTray(
+            visible = isPlusTrayOpen,
+            hasCurrentTrack = state.playback.track != null,
+            onShareMoment = {
+                val track = state.playback.track
+                if (track != null) {
+                    ListenTogether.sendChatMessage(
+                        text = PartyChatCodec.encodeMoment(
+                            trackTitle = track.title,
+                            artist = track.artist,
+                            timestampMs = ListenTogether.partyPositionMs() ?: state.playback.positionMs,
+                        ),
+                    )
+                }
+                isPlusTrayOpen = false
+            },
+            onOpenPoll = {
+                isPlusTrayOpen = false
+                showCreatePollDialog = true
+            },
+            onPickSpoilerTrack = {
+                isPlusTrayOpen = false
+                searchDrawerSpoilerMode = true
+                isSearchDrawerOpen = true
+            },
+            onOpenTrivia = {
+                isPlusTrayOpen = false
+                showCreateTriviaDialog = true
+            },
+            onOpenRecap = {
+                isPlusTrayOpen = false
+                showRecapSheet = true
+            },
+        )
+
         // Bottom Input Row
         Surface(
             tonalElevation = 3.dp,
@@ -898,44 +1123,36 @@ fun PartyChatSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 1-Tap Share Now Playing Button
-                val currentPartyTrack = state.playback.track
-                if (currentPartyTrack != null) {
-                    IconButton(
-                        onClick = {
-                            ListenTogether.sendChatMessage(
-                                text = "Now playing 🎧",
-                                song = PartySongRecommendation(
-                                    videoId = currentPartyTrack.videoId,
-                                    title = currentPartyTrack.title,
-                                    artist = currentPartyTrack.artist,
-                                    coverUrl = currentPartyTrack.thumbnailUrl,
-                                    durationSec = currentPartyTrack.durationMs?.let { (it / 1000).toInt() },
-                                )
-                            )
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayCircle,
-                            contentDescription = "Share Now Playing",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                // Expand + Extras Tray (Moments, Polls, Mystery Track)
+                IconButton(
+                    onClick = { isPlusTrayOpen = !isPlusTrayOpen },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isPlusTrayOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Chat extras (Poll, Moment, Mystery track)",
+                        tint = if (isPlusTrayOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
 
                 // Song Suggestion Button
                 IconButton(
-                    onClick = { isSearchDrawerOpen = !isSearchDrawerOpen },
+                    onClick = {
+                        searchDrawerSpoilerMode = false
+                        isSearchDrawerOpen = !isSearchDrawerOpen
+                    },
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(
                             if (isSearchDrawerOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
@@ -946,6 +1163,7 @@ fun PartyChatSheet(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = "Suggest Song",
                         tint = if (isSearchDrawerOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
@@ -953,7 +1171,7 @@ fun PartyChatSheet(
                 IconButton(
                     onClick = { isSoundboardOpen = !isSoundboardOpen },
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(
                             if (isSoundboardOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
@@ -964,6 +1182,7 @@ fun PartyChatSheet(
                         imageVector = Icons.Rounded.VolumeUp,
                         contentDescription = "Soundboard",
                         tint = if (isSoundboardOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
@@ -976,11 +1195,11 @@ fun PartyChatSheet(
                             )
                         }
                     },
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     if (isCompressingPhoto) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -989,6 +1208,7 @@ fun PartyChatSheet(
                             imageVector = Icons.Rounded.Image,
                             contentDescription = "Attach Photo",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -1027,16 +1247,35 @@ fun PartyChatSheet(
                     }
                 )
 
-                // Send Button
-                IconButton(
-                    onClick = { submitChatInput() },
-                    enabled = inputText.isNotBlank(),
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Send,
-                        contentDescription = "Send",
-                        tint = if (inputText.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                // Send Button (when typing) or Hold-to-Record Mic Button (when empty)
+                if (inputText.isNotBlank()) {
+                    IconButton(
+                        onClick = { submitChatInput() },
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Send,
+                            contentDescription = "Send",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    JamVoiceMicControl(
+                        onRecordingStateChange = { rec, ms ->
+                            isRecordingVoice = rec
+                            voiceRecordingElapsedMs = ms
+                        },
+                        onSendVoiceNote = { voice ->
+                            ListenTogether.sendChatMessage(
+                                text = PartyChatCodec.encodeVoice(
+                                    durationMs = voice.durationMs,
+                                    audioBase64 = voice.audioBase64,
+                                    waveform = voice.waveform,
+                                ),
+                                replyTo = replyingTo,
+                            )
+                            replyingTo = null
+                        },
                     )
                 }
             }
@@ -1355,6 +1594,46 @@ fun PartyChatSheet(
                 PartyDevConsoleSheet(onDismiss = { ListenTogether.dismissDevConsole() })
             }
         }
+
+        if (showCreatePollDialog) {
+            CreatePollDialog(
+                onDismiss = { showCreatePollDialog = false },
+                onCreate = { question, options ->
+                    ListenTogether.sendChatMessage(
+                        text = PartyChatCodec.encodePoll(question, options),
+                    )
+                    showCreatePollDialog = false
+                },
+            )
+        }
+
+        if (showCreateTriviaDialog) {
+            val pool = remember(state.playback.track, state.queue.items, messages) {
+                buildList {
+                    state.playback.track?.let { add(it.title to it.artist) }
+                    state.queue.items.forEach { add(it.title to it.artist) }
+                    messages.mapNotNull { it.song }.forEach { add(it.title to it.artist) }
+                }
+            }
+            CreateTriviaDialog(
+                candidateSongs = pool,
+                onDismiss = { showCreateTriviaDialog = false },
+                onSend = { round ->
+                    ListenTogether.sendChatMessage(
+                        text = PartyChatCodec.encodeTrivia(round.clue, round.options, round.correctIndex),
+                    )
+                    showCreateTriviaDialog = false
+                },
+            )
+        }
+
+        if (showRecapSheet) {
+            PartyRecapSheet(
+                state = state,
+                messages = messages,
+                onDismiss = { showRecapSheet = false },
+            )
+        }
     }
 }
 
@@ -1434,11 +1713,39 @@ private fun ChatMessageBubble(
     onLongClick: (PartyChatMessage) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hasUpvoted = myMemberId != null && message.upvoterIds.contains(myMemberId)
     var showEmojiDock by remember { mutableStateOf(false) }
+    var swipeDragX by remember { mutableFloatStateOf(0f) }
+    val swipeTriggered = remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(message.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        if (swipeDragX >= 56f) {
+                            onReply(message)
+                        }
+                        swipeDragX = 0f
+                        swipeTriggered.value = false
+                    },
+                    onDragCancel = {
+                        swipeDragX = 0f
+                        swipeTriggered.value = false
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        val next = (swipeDragX + dragAmount).coerceIn(0f, 96f)
+                        swipeDragX = next
+                        if (next >= 56f && !swipeTriggered.value) {
+                            swipeTriggered.value = true
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        }
+                    },
+                )
+            }
+            .offset { IntOffset(swipeDragX.roundToInt(), 0) },
         horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -1610,7 +1917,7 @@ private fun ChatMessageBubble(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = message.replyToText.orEmpty(),
+                                        text = PartyChatCodec.readablePreview(message.replyToText.orEmpty()),
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1632,27 +1939,71 @@ private fun ChatMessageBubble(
                         )
                     }
 
-                    if (message.text.isNotBlank()) {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    val parsedPoll = remember(message.text) { PartyChatCodec.parsePoll(message.text) }
+                    val parsedTrivia = remember(message.text) { PartyChatCodec.parseTrivia(message.text) }
+                    val parsedMoment = remember(message.text) { PartyChatCodec.parseMoment(message.text) }
+                    val parsedVoice = remember(message.text) { PartyChatCodec.parseVoice(message.text) }
+                    val isSpoilerSong = remember(message.text) { PartyChatCodec.isSpoilerText(message.text) }
+
+                    when {
+                        parsedPoll != null -> {
+                            PartyPollBubbleCard(
+                                poll = parsedPoll,
+                                reactions = message.reactions,
+                                myMemberId = myMemberId,
+                                onVote = { emoji -> onReact(message.id, emoji) },
+                            )
+                        }
+                        parsedTrivia != null -> {
+                            PartyTriviaBubbleCard(
+                                trivia = parsedTrivia,
+                                reactions = message.reactions,
+                                myMemberId = myMemberId,
+                                canReveal = isMe || isHost,
+                                onVote = { emoji -> onReact(message.id, emoji) },
+                                onReveal = { onReact(message.id, PartyChatCodec.TRIVIA_REVEAL_EMOJI) },
+                            )
+                        }
+                        parsedVoice != null -> {
+                            PartyVoiceBubbleCard(
+                                voice = parsedVoice,
+                                isMe = isMe,
+                            )
+                        }
+                        parsedMoment != null -> {
+                            PartyMomentBubbleCard(moment = parsedMoment)
+                        }
+                        message.text.isNotBlank() -> {
+                            val displayText = if (isSpoilerSong) {
+                                PartyChatCodec.unwrapSpoilerCaption(message.text)
+                            } else {
+                                message.text
+                            }
+                            if (displayText.isNotBlank()) {
+                                HighlightedChatText(
+                                    text = displayText,
+                                    textColor = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    mentionColor = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                     }
 
-                    // Song Recommendation Card
+                    // Song Recommendation Card (wrapped in Mystery Spoiler when flagged)
                     message.song?.let { song ->
-                        if (message.text.isNotBlank()) Spacer(Modifier.height(8.dp))
+                        val visibleCaption = if (isSpoilerSong) PartyChatCodec.unwrapSpoilerCaption(message.text) else message.text
+                        if (visibleCaption.isNotBlank()) Spacer(Modifier.height(8.dp))
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
+                        SpoilerTrackWrapper(isSpoiler = isSpoilerSong) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1820,6 +2171,7 @@ private fun ChatMessageBubble(
                                 }
                             }
                         }
+                        }
                     }
 
                     // Human-readable Relative Timestamp
@@ -1846,9 +2198,11 @@ private fun ChatMessageBubble(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
             ) {
-                // Reaction clusters
+                // Reaction clusters (skip poll/trivia vote control emojis inside Poll/Trivia bubbles)
+                val hideControlEmojis = PartyChatCodec.parsePoll(message.text) != null ||
+                    PartyChatCodec.parseTrivia(message.text) != null
                 message.reactions.forEach { (emoji, members) ->
-                    if (members.isNotEmpty()) {
+                    if (members.isNotEmpty() && (!hideControlEmojis || !PartyChatCodec.isTriviaControlEmoji(emoji))) {
                         val userReacted = myMemberId != null && members.contains(myMemberId)
                         Surface(
                             shape = RoundedCornerShape(12.dp),

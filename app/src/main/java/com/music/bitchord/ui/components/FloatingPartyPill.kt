@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,10 +39,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.listentogether.ListenTogether
+import com.music.bitchord.ui.screens.PartyChatCodec
 
 /**
  * Floating mini party capsule pill shown when browsing other app sections while connected to a party.
@@ -54,6 +57,8 @@ fun FloatingPartyPill(
 ) {
     val state by ListenTogether.state.collectAsStateWithLifecycle()
     val unreadChat by ListenTogether.unreadChatCount.collectAsStateWithLifecycle()
+    val chatMessages by ListenTogether.chatMessages.collectAsStateWithLifecycle()
+    val latestUnreadMsg = if (unreadChat > 0) chatMessages.lastOrNull() else null
 
     AnimatedVisibility(
         visible = visible && state.inParty,
@@ -130,7 +135,7 @@ fun FloatingPartyPill(
                     )
                 }
 
-                Column {
+                Column(modifier = Modifier.widthIn(max = 210.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "#${state.code ?: "Party"}",
@@ -153,13 +158,21 @@ fun FloatingPartyPill(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    val currentTitle = state.playback.track?.title
-                    if (!currentTitle.isNullOrBlank()) {
+                    val tickerText = if (latestUnreadMsg != null) {
+                        val preview = PartyChatCodec.readablePreview(latestUnreadMsg.text)
+                            .ifBlank { latestUnreadMsg.song?.title ?: "Shared media" }
+                        "${latestUnreadMsg.senderName}: $preview"
+                    } else {
+                        state.playback.track?.title
+                    }
+                    if (!tickerText.isNullOrBlank()) {
                         Text(
-                            text = currentTitle,
+                            text = tickerText,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (latestUnreadMsg != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (latestUnreadMsg != null) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,7 +166,12 @@ fun ListenTogetherScreen(
     val connectionState by ListenTogether.serverConnectionState.collectAsStateWithLifecycle()
     val activity by ListenTogether.activity.collectAsStateWithLifecycle()
 
-    var codeInput by remember(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
+    var codeInput by rememberSaveable { mutableStateOf(inviteCode.orEmpty()) }
+    LaunchedEffect(inviteCode) {
+        if (!inviteCode.isNullOrBlank()) {
+            codeInput = inviteCode
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var nickname by remember { mutableStateOf(ListenTogether.nickname()) }
@@ -201,9 +207,12 @@ fun ListenTogetherScreen(
         if (sheet == null) sheet = PartySheet.Invite
     }
 
-    /** The invite URL for a code, pointing at whichever server holds the party. */
+    /** The invite URL for a code, routing through AuraMusic's share portal when configured. */
     val inviteLinkFor: (String) -> String = { partyCode ->
-        JamInviteLink.url(partyCode, ListenTogether.activePartyServerBase())
+        com.music.bitchord.data.link.AuraShareLink.partyUrl(
+            code = partyCode,
+            customServer = ListenTogether.activePartyServerBase(),
+        )
     }
 
     /** The system chooser, with the link and the spoken-aloud code together. */
@@ -237,6 +246,37 @@ fun ListenTogetherScreen(
             ListenTogether.previewParty(previewCode, previewServer)
                 .onSuccess { sheet = PartySheet.Confirm(it, previewServer) }
                 .onFailure { failure = it.message }
+            busy = false
+        }
+    }
+
+    /** Connects directly to an invited party when idle so tapping a link joins in one step. */
+    val connectInvitedParty: (String, String?) -> Unit = { joinCode, joinServer ->
+        busy = true
+        failure = null
+        sheet = null
+        scope.launch {
+            val problem = if (!joinServer.isNullOrBlank()) {
+                val target = ListenTogether.resolveSwitchTarget(joinServer, customServer)
+                when (
+                    val switched = ListenTogether.switchPartyWithRecovery(
+                        target,
+                        joinCode,
+                        nickname,
+                    )
+                ) {
+                    is ListenTogether.SwitchPartyResult.Success -> null
+                    is ListenTogether.SwitchPartyResult.TargetFailedRecovered -> switched.targetError
+                    is ListenTogether.SwitchPartyResult.TargetFailedNoParty -> switched.targetError
+                }
+            } else {
+                ListenTogether.joinParty(joinCode, nickname)
+                    .exceptionOrNull()?.message
+            }
+            failure = problem
+            if (problem == null) {
+                codeInput = ""
+            }
             busy = false
         }
     }
@@ -276,11 +316,11 @@ fun ListenTogetherScreen(
             return@LaunchedEffect
         }
 
-        // A link says which party, not that this device has agreed to join it.
-        // The confirm sheet is what actually joins — the same one a typed
-        // code goes through, whether or not this device is already in a
-        // party.
-        openPartyPreview(code, targetServer)
+        if (!state.inParty) {
+            connectInvitedParty(code, targetServer)
+        } else {
+            openPartyPreview(code, targetServer)
+        }
         onInviteHandled()
     }
 

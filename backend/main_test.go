@@ -510,8 +510,16 @@ func TestAssetLinks(t *testing.T) {
 	}
 	buf := new(bytes.Buffer)
 	_, _ = buf.ReadFrom(res.Body)
-	if !strings.Contains(buf.String(), "com.music.bitchord") {
-		t.Errorf("Expected assetlinks to contain 'com.music.bitchord'")
+	got := buf.String()
+	for _, want := range []string{
+		"com.music.bitchord",
+		"com.dev.bitchord",
+		"1D:8E:69:CB:85:FC:E0:D2:0F:B9:32:86:5A:E4:BE:52:07:96:0D:B0:E9:6D:6F:24:F3:88:CF:6D:14:34:4F:54",
+		"23:A0:A3:BB:61:A8:14:4E:99:99:91:DE:33:DE:4B:23:4F:91:BB:06:51:75:A8:47:67:8B:D3:53:77:FF:2C:AE",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Expected assetlinks to contain %q, got %s", want, got)
+		}
 	}
 }
 
