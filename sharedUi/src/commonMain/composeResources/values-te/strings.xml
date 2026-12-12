@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="analysis_complete">విశ్లేషించబడింది</string>
+    <string name="analysis_in_progress">విశ్లేషిస్తోంది…</string>
+    <string name="analysis_refining">విశ్లేషించబడింది, మెరుగుపరుస్తోంది…</string>
+    <string name="audio_output">ఆడియో అవుట్‌పుట్</string>
+    <string name="audio_output_playing">ఇక్కడ ప్లే అవుతోంది</string>
+    <string name="audio_pipeline">ఆడియో పైప్‌లైన్</string>
+    <string name="auto_lock_bluetooth">బ్లూటూత్‌కు ఆటో-లాక్</string>
+    <string name="auto_lock_bluetooth_subtitle">సంగీతాన్ని కేవలం బ్లూటూత్ స్పీకర్లకు మాత్రమే పంపండి</string>
+    <string name="automix_analysis_status">Automix · ఈ పాట: %1$s · తదుపరి: %2$s</string>
+    <string name="automix_not_supported_video">వీడియో పాటలకు Automix సపోర్ట్ చేయబడదు</string>
+    <string name="automix_stopped_in_party">Automix: కలిసి వినే పార్టీలో ఆపివేయబడింది</string>
+    <string name="autoplay">ఆటోప్లే</string>
+    <string name="autoplay_empty_description">సారూప్యమైన పాటలు ప్లే అవుతూనే ఉంటాయి</string>
+    <string name="autoplay_off">ఆటోప్లే ఆఫ్</string>
+    <string name="autoplay_on">ఆటోప్లే ఆన్</string>
+    <string name="autoplay_queue_description">తదుపరి ప్లే చేయడానికి సారూప్యమైన సంగీతం ఎంపిక చేయబడింది</string>
+    <string name="bit_depth">%1$d-bit</string>
+    <string name="cancel">రద్దు చేయండి</string>
+    <string name="cast">కాస్ట్</string>
+    <string name="cast_casting">కాస్టింగ్</string>
+    <string name="cast_connecting">కనెక్ట్ అవుతోంది…</string>
+    <string name="cast_row_subtitle">Chromecast మరియు Google Cast స్పీకర్లు</string>
+    <string name="channel_count">%1$d ch</string>
+    <string name="choose_lyrics_provider">లిరిక్స్ ప్రొవైడర్‌ను ఎంచుకోండి</string>
+    <string name="clear">క్లియర్ చేయండి</string>
+    <string name="close_lyrics">లిరిక్స్ మూసివేయండి</string>
+    <string name="data_saver">డేటా సేవర్</string>
+    <string name="decrease_lyrics_offset">లిరిక్స్ ఆఫ్‌సెట్ తగ్గించండి</string>
+    <string name="downgraded_from">↓ %1$s నుండి</string>
+    <string name="drag_to_reorder">క్రమాన్ని మార్చడానికి లాగండి</string>
+    <string name="failed">విఫలమైంది</string>
+    <string name="hi_res_lossless">Hi-Res లాస్‌లెస్</string>
+    <string name="high_quality">అధిక నాణ్యత</string>
+    <string name="high_quality_upgrading">అధిక నాణ్యత, అప్‌గ్రేడ్ అవుతోంది</string>
+    <string name="increase_lyrics_offset">లిరిక్స్ ఆఫ్‌సెట్ పెంచండి</string>
+    <string name="instrumental">ఇన్‌స్ట్రుమెంటల్</string>
+    <string name="like">ఇష్టం</string>
+    <string name="listen_together">కలిసి వినండి</string>
+    <string name="listen_together_away">దూరంగా ఉన్నారు — వారి స్లాట్ ఉంచబడింది</string>
+    <string name="listen_together_host">హోస్ట్</string>
+    <string name="listen_together_in_party">పార్టీలో · %1$s</string>
+    <string name="listen_together_jam">%1$s జామ్</string>
+    <string name="listen_together_jam_unnamed">కలిసి వినడం</string>
+    <string name="listen_together_manage">నిర్వహించండి</string>
+    <string name="listen_together_open">కలిసి వినండి</string>
+    <string name="listen_together_open_count">కలిసి వింటున్నారు · %1$d</string>
+    <string name="listen_together_you">మీరు</string>
+    <string name="mixing">మిక్సింగ్</string>
+    <string name="lossless">లాస్‌లెస్</string>
+    <string name="lyrics_already_in_language">ఈ లిరిక్స్ ఇప్పటికే %1$s లో ఉన్నాయి</string>
+    <string name="lyrics_already_romanized">ఈ లిరిక్స్ ఇప్పటికే లాటిన్ అక్షరాలను ఉపయోగిస్తున్నాయి</string>
+    <string name="lyrics_by">%1$s ద్వారా లిరిక్స్</string>
+    <string-array name="lyrics_intro_lines">
+        <item>బీట్ ప్రారంభమవుతోంది</item>
+        <item>పాట మొదలవుతోంది</item>
+        <item>సిద్ధమవుతోంది</item>
+        <item>మూడ్ సెట్ చేస్తోంది</item>
+        <item>ముందు బాస్, తర్వాత పదాలు</item>
+        <item>వేచి ఉండండి</item>
+        <item>ఆ బిల్డ్‌ను ఆస్వాదించండి</item>
+        <item>ప్రస్తుతానికి గ్రూవ్ మాత్రమే</item>
+        <item>హుక్ లైన్ వస్తోంది</item>
+        <item>కాసేపు శ్వాసించనివ్వండి</item>
+        <item>గాత్రం సిద్ధం</item>
+        <item>మొదటి స్వరాలు ప్రారంభం</item>
+    </string-array>
+    <string-array name="lyrics_loading_lines">
+        <item>లిరిక్స్ తీసుకువస్తోంది</item>
+        <item>పదాలను కనుగొంటోంది</item>
+        <item>చరణాలను పొందుతోంది</item>
+        <item>లిరిక్స్ లోడ్ అవుతున్నాయి</item>
+        <item>లిరిక్ షీట్ చూస్తోంది</item>
+        <item>పాటల పుస్తకంలో వెతుకుతోంది</item>
+        <item>లిరిక్స్‌ను జతపరుస్తోంది</item>
+        <item>పదాలు వస్తున్నాయి</item>
+        <item>ఆర్కైవ్స్‌లో తనిఖీ చేస్తోంది</item>
+        <item>సరైన పదాలను వెతుకుతోంది</item>
+        <item>లిరిక్స్ సిద్ధమవుతున్నాయి</item>
+        <item>దాదాపు పదాలు దొరికాయి</item>
+    </string-array>
+    <string name="lyrics_not_available">లిరిక్స్ అందుబాటులో లేవు</string>
+    <string name="lyrics_offset">లిరిక్స్ ఆఫ్‌సెట్</string>
+    <string name="lyrics_offset_description">పాజిటివ్ విలువలు లిరిక్స్‌ను ఆలస్యంగా చూపిస్తాయి</string>
+    <string name="lyrics_offset_reset">రీసెట్ చేయండి</string>
+    <string name="lyrics_provider_current">ప్రస్తుత ప్రొవైడర్</string>
+    <string name="lyrics_provider_fetching">లిరిక్స్ తీసుకువస్తోంది…</string>
+    <string name="lyrics_provider_found">లిరిక్స్ దొరికాయి · ఉపయోగించడానికి ట్యాప్ చేయండి</string>
+    <string name="lyrics_provider_not_fetched">పొందడానికి ట్యాప్ చేయండి</string>
+    <string name="lyrics_provider_not_found">లిరిక్స్ దొరకలేదు</string>
+    <string name="lyrics_romanization_unavailable">ఈ లిరిక్స్‌కు రోమనైజేషన్ అందుబాటులో లేదు</string>
+    <string name="lyrics_romanized">రోమనైజ్డ్ ఉచ్చారణ</string>
+    <string name="lyrics_saved_with_download">ఈ డౌన్‌లోడ్‌తో పాటు లిరిక్స్ సేవ్ అయ్యాయి</string>
+    <string name="lyrics_share_pick_limit">కార్డ్ నిండిపోయింది</string>
+    <string name="lyrics_translated_to">%1$s లోకి అనువదించబడింది</string>
+    <string name="lyrics_translation_unavailable">ప్రస్తుతం అనువాదం అందుబాటులో లేదు</string>
+    <string name="medium_quality">మధ్యస్థ నాణ్యత</string>
+    <string name="mono">మోనో</string>
+    <string name="more">మరిన్ని</string>
+    <string name="next_from">తదుపరి: %1$s</string>
+    <string name="next_in_queue">క్యూలో తదుపరిది</string>
+    <string name="no_lyrics_for_track">ఈ పాటకు లిరిక్స్ లేవు</string>
+    <string name="no_lyrics_found">లిరిక్స్ దొరకలేదు</string>
+    <string name="now_playing">ఇప్పుడు ప్లే అవుతోంది</string>
+    <string name="open_lyrics">లిరిక్స్</string>
+    <string name="pause">ఆపండి</string>
+    <string name="play">ప్లే</string>
+    <string name="played_by">%1$s ద్వారా ప్లే చేయబడింది</string>
+    <string name="playing_from">%1$s నుండి ప్లే అవుతోంది</string>
+    <string name="playing_radio">%1$s రేడియో ప్లే అవుతోంది</string>
+    <string name="queue">క్యూ</string>
+    <string name="remove_from_liked">ఇష్టమైన సంగీతం నుండి తొలగించండి</string>
+    <string name="remove_from_queue">క్యూ నుండి తొలగించండి</string>
+    <string name="repeat_all">అన్నీ రిపీట్</string>
+    <string name="repeat_off">రిపీట్ ఆఫ్</string>
+    <string name="repeat_one">ఒకటి రిపీట్</string>
+    <string name="romanize_lyrics">లిరిక్స్ రోమనైజ్ చేయండి</string>
+    <string name="romanizing_lyrics">లిరిక్స్ రోమనైజ్ అవుతున్నాయి…</string>
+    <string name="show_original_lyrics">అసలు లిరిక్స్ చూపండి</string>
+    <string name="shuffle_off">షఫుల్ ఆఫ్</string>
+    <string name="shuffle_on">షఫుల్ ఆన్</string>
+    <string name="stereo">స్టీరియో</string>
+    <string name="translate_lyrics">లిరిక్స్ అనువదించండి</string>
+    <string name="translating_lyrics_to">%1$s లోకి అనువదిస్తోంది…</string>
+    <string name="up_next">తదుపరి</string>
+    <string name="upgrading_quality">నాణ్యతను అప్‌గ్రేడ్ చేస్తోంది</string>
+    <string name="waiting">వేచి ఉంది</string>
+    <string name="widget_next">తదుపరి</string>
+    <string name="widget_previous">మునుపటి</string>
+    <string name="wired_headphones">వైర్డ్ హెడ్‌ఫోన్స్</string>
+    <string name="usb_audio">USB ఆడియో</string>
+    <string name="hdmi_output">HDMI</string>
+    <string name="personal_phone">%1$s ఫోన్</string>
+    <string name="this_phone">ఈ ఫోన్</string>
+    <string name="albums">ఆల్బమ్స్</string>
+    <string name="artists">కళాకారులు</string>
+    <string name="card_plays_format">%1$s ప్లేలు</string>
+    <string name="card_songs_format">%1$s పాటలు</string>
+    <string name="card_views_format">%1$s వీక్షణలు</string>
+    <string name="clear_search">శోధన క్లియర్ చేయండి</string>
+    <string name="download">డౌన్‌లోడ్</string>
+    <string name="downloaded">డౌన్‌లోడ్ చేయబడింది</string>
+    <string name="explore">అన్వేషించండి</string>
+    <string name="library">లైబ్రరీ</string>
+    <string name="library_sign_in_description">మీ ఇష్టమైన పాటలు, ప్లేలిస్ట్‌లు మరియు YouTube Music చరిత్రను చూడటానికి మీ Google ఖాతాతో సైన్ ఇన్ చేయండి.</string>
+    <string name="new_playlist">కొత్త ప్లేలిస్ట్</string>
+    <string name="on_device">పరికరంలో</string>
+    <string name="personalized_recommendations">మీ కోసం వ్యక్తిగతీకరించిన సిఫార్సులు పొందండి</string>
+    <string name="pinned">పిన్ చేయబడింది</string>
+    <string name="sleep_timer">స్లీప్ టైమర్</string>
+    <string name="play_next">తదుపరి ప్లే చేయండి</string>
+    <string name="playlist">ప్లేలిస్ట్</string>
+    <string name="playlist_action">ప్లేలిస్ట్</string>
+    <string name="playlists">ప్లేలిస్ట్‌లు</string>
+    <string name="recent_search_edit">“%1$s” ని సవరించండి</string>
+    <string name="recent_search_remove">ఇటీవలి శోధనల నుండి “%1$s” ని తొలగించండి</string>
+    <string name="recent_searches">ఇటీవలి శోధనలు</string>
+    <string name="replay_subtitle">మీ టాప్ పాటలు, కళాకారులు, ఆల్బమ్స్ మరియు శైలులు</string>
+    <string name="retry">మళ్ళీ ప్రయత్నించండి</string>
+    <string name="saved_to_youtube_music">YouTube Music లో సేవ్ చేయబడింది</string>
+    <string name="search">శోధించండి</string>
+    <string name="search_empty">YouTube Music లో కోట్లాది పాటలను శోధించండి.</string>
+    <string name="search_hint">కళాకారులు, పాటలు, లిరిక్స్ మరియు మరిన్ని</string>
+    <string name="search_library_empty">మీ లోకల్ మ్యూజిక్ ఫోల్డర్‌లోని పాటలను శోధించండి.</string>
+    <string name="search_library_hint">పాటలు, కళాకారులు మరియు ఆల్బమ్స్</string>
+    <string name="search_library_no_results">లోకల్ మ్యూజిక్‌లో “%1$s” కు సరిపోలేవి ఏవీ లేవు.</string>
+    <string name="selected">ఎంపిక చేయబడింది</string>
+    <string name="share">షేర్ చేయండి</string>
+    <string name="shelf_artists_on_the_rise">ఎదుగుతున్న కళాకారులు</string>
+    <string name="shelf_chart">చార్ట్</string>
+    <string name="shelf_charts">చార్ట్స్</string>
+    <string name="shelf_concerts">కచేరీలు</string>
+    <string name="shelf_featured_playlists_for_you">మీ కోసం ఫీచర్ చేసిన ప్లేలిస్ట్‌లు</string>
+    <string name="shelf_for_you">మీ కోసం</string>
+    <string name="shelf_forgotten_favorites">మర్చిపోయిన ఇష్టమైనవి</string>
+    <string name="shelf_from_the_community">కమ్యూనిటీ నుండి</string>
+    <string name="shelf_from_your_library">మీ లైబ్రరీ నుండి</string>
+    <string name="shelf_hits_today">నేటి హిట్స్</string>
+    <string name="shelf_listen_again">మళ్ళీ వినండి</string>
+    <string name="shelf_mixed_for_you">మీ కోసం మిక్స్ చేసినవి</string>
+    <string name="shelf_new_releases">కొత్త విడుదలలు</string>
+    <string name="shelf_quick_picks">క్విక్ పిక్స్</string>
+    <string name="shelf_recents">ఇటీవలివి</string>
+    <string name="shelf_recommended_music_videos">సిఫార్సు చేసిన మ్యూజిక్ వీడియోలు</string>
+    <string name="shelf_shorts">షార్ట్స్</string>
+    <string name="shelf_similar_to">%1$s వంటివి</string>
+    <string name="shelf_single">సింగిల్</string>
+    <string name="shelf_song_item">పాట</string>
+    <string name="shelf_top_music_videos">టాప్ మ్యూజిక్ వీడియోలు</string>
+    <string name="shelf_top_tunes_right_now">ప్రస్తుత టాప్ ట్యూన్స్</string>
+    <string name="shelf_trending">ట్రెండింగ్</string>
+    <string name="shelf_trending_community_playlists">ట్రెండింగ్ కమ్యూనిటీ ప్లేలిస్ట్‌లు</string>
+    <string name="shelf_youtube_charts">YouTube చార్ట్స్</string>
+    <string name="show_all">అన్నీ చూపండి</string>
+    <string name="sign_in">సైన్ ఇన్</string>
+    <string name="sign_in_youtube_music">YouTube Music కు సైన్ ఇన్ చేయండి</string>
+    <string name="subscriptions">సభ్యత్వాలు</string>
+    <string name="switch_to_grid_view">గ్రిడ్ వీక్షణకు మారండి</string>
+    <string name="switch_to_list_view">లిస్ట్ వీక్షణకు మారండి</string>
+    <string name="your_replay">మీ రీప్లే</string>
+    <string name="your_listening_experience">మీ శ్రవణ అనుభవం</string>
+    <string name="default_replay_holder">AuraMusic శ్రోత</string>
+    <string name="member_since">సభ్యత్వం ప్రారంభం</string>
+    <string name="import_spotify">Spotify దిగుమతి చేయండి</string>
+    <string name="import_spotify_subtitle">ప్లేలిస్ట్ లింక్ నుండి</string>
+    <string name="video_quality">వీడియో నాణ్యత</string>
+    <string name="video_quality_auto">ఆటో</string>
+    <string name="mix_view_bars">%1$d బార్స్</string>
+    <string name="mix_view_one_bar">1 బార్</string>
+    <string name="mix_view_seconds">%1$d సెక</string>
+    <string name="mix_view_bpm">%1$d bpm</string>
+
+    <!-- Bilingual Synced Lyrics -->
+    <string name="bilingual_lyrics_toggle">ద్విభాషా</string>
+    <string name="lyrics_bilingual_with">అసలు + %1$s</string>
+
+    <!-- Cellular Video Auto-Switch Banner -->
+    <string name="cellular_detected">మొబైల్ డేటా గుర్తించబడింది</string>
+    <string name="cellular_switched_studio_audio">స్టూడియో ఆడియోకి మార్చబడింది (~40 MB ఆదా)</string>
+    <string name="watch_anyway">ఎలాగైనా చూడండి</string>
+
+    <!-- Quick Controls Customizer -->
+    <string name="customize_icons">ఐకాన్లను అనుకూలీకరించండి</string>
+    <string name="customize_quick_controls">క్విక్ కంట్రోల్స్ అమర్చండి</string>
+    <string name="customize_quick_controls_subtitle">ఐకాన్లను అమర్చండి, సంఖ్య ఎంచుకోండి &amp; అదనపువి దాచండి</string>
+    <string name="icons_shown_on_main_row">ప్రధాన వరుసలో చూపే ఐకాన్లు</string>
+    <string name="quick_controls_all">అన్నీ</string>
+    <string name="active_order_count">చురుకైన క్రమం (%1$d)</string>
+    <string name="hold_or_tap_to_add">జోడించడానికి + నొక్కండి</string>
+    <string name="quick_tile_like">ఇష్టం</string>
+    <string name="quick_tile_download">డౌన్‌లోడ్</string>
+    <string name="quick_tile_sleep_timer">స్లీప్ టైమర్</string>
+    <string name="quick_tile_dj_mode">DJ మోడ్</string>
+    <string name="quick_tile_voice">Aura వాయిస్</string>
+    <string name="quick_tile_visualizer">విజువలైజర్</string>
+    <string name="quick_tile_lyrics">లిరిక్స్</string>
+    <string name="quick_tile_queue">క్యూ</string>
+    <string name="quick_tile_shuffle">షఫుల్</string>
+    <string name="quick_tile_repeat">రిపీట్</string>
+    <string name="quick_tile_autoplay">ఆటోప్లే</string>
+    <string name="quick_tile_output">అవుట్‌పుట్ / క్యాస్ట్</string>
+    <string name="quick_tile_listen_together">జామ్ పార్టీ</string>
+    <string name="quick_tile_more">మరిన్ని</string>
+    <string name="quick_tile_share">షేర్</string>
+    <string name="quick_tile_drag_hint">క్రమం మార్చడానికి లాగండి · ఐకాన్ మార్చడానికి పెన్సిల్ నొక్కండి</string>
+
+    <!-- DJ Console -->
+    <string name="close">మూయండి</string>
+    <string name="dj_console_title">AURA DJ కన్సోల్</string>
+    <string name="dj_quantize_on">Q: ఆన్</string>
+    <string name="dj_quantize_off">Q: ఆఫ్</string>
+    <string name="dj_queue_count">క్యూ (%1$d)</string>
+    <string name="dj_close_console">DJ కన్సోల్ మూయండి</string>
+    <string name="dj_deck_a">డెక్ A</string>
+    <string name="dj_deck_b">డెక్ B</string>
+    <string name="dj_in_phase">సింక్‌లో ఉంది</string>
+    <string name="dj_sync">సింక్</string>
+    <string name="dj_load">లోడ్</string>
+    <string name="dj_change">మార్చండి</string>
+    <string name="dj_tap_load_hint">పాటను ఎంచుకోవడానికి లోడ్ నొక్కండి</string>
+    <string name="dj_ready_beatmatch">బీట్‌మ్యాచింగ్‌కు సిద్ధం</string>
+    <string name="dj_share_deck">పాట షేర్ చేయండి</string>
+    <string name="dj_cue">క్యూ</string>
+    <string name="dj_stop">ఆపండి</string>
+    <string name="dj_tab_main">మెయిన్</string>
+    <string name="dj_tab_eq">EQ</string>
+    <string name="dj_tab_loops">లూప్స్ &amp; క్యూస్</string>
+    <string name="dj_tab_fx">FX &amp; ప్యాడ్స్</string>
+    <string name="dj_tab_tempo">టెంపో / ప్రో</string>
+    <string name="dj_tab_setlist">సెట్‌లిస్ట్</string>
+    <string name="dj_deck_a_vol">డెక్ A వాల్యూమ్</string>
+    <string name="dj_deck_b_vol">డెక్ B వాల్యూమ్</string>
+    <string name="dj_headphone_a">హెడ్‌ఫోన్ A</string>
+    <string name="dj_headphone_b">హెడ్‌ఫోన్ B</string>
+    <string name="dj_split_cue">స్ప్లిట్ క్యూ</string>
+    <string name="dj_brake_a">బ్రేక్ A</string>
+    <string name="dj_braking_a">బ్రేకింగ్ A...</string>
+    <string name="dj_brake_b">బ్రేక్ B</string>
+    <string name="dj_braking_b">బ్రేకింగ్ B...</string>
+    <string name="dj_fader_rev">ఫేడర్: రివర్స్</string>
+    <string name="dj_fader_norm">ఫేడర్: సాధారణం</string>
+    <string name="dj_smooth_blend">మృదువైన బ్లెండ్</string>
+    <string name="dj_scratch_cut">స్క్రాచ్ కట్</string>
+    <string name="dj_auto_mix">ఆటో-మిక్స్</string>
+    <string name="dj_mixing">మిక్సింగ్...</string>
+    <string name="dj_swap_decks">A ⇄ B మార్చండి</string>
+    <string name="dj_takeover">టేకోవర్</string>
+    <string name="dj_key_lock">కీ లాక్</string>
+    <string name="dj_pitch">పిచ్</string>
+    <string name="dj_hold_cue_clear">క్లియర్ చేయడానికి నొక్కి ఉంచండి</string>
+    <string name="dj_queue_search_title">DJ క్యూ &amp; శోధన</string>
+    <string name="dj_load_deck_a">డెక్ A లో లోడ్ చేయండి</string>
+    <string name="dj_load_deck_b">డెక్ B లో లోడ్ చేయండి</string>
+    <string name="dj_search_hint">YT Music లో శోధించండి లేదా YouTube లింక్ పేస్ట్ చేయండి...</string>
+    <string name="dj_searching">శోధిస్తోంది...</string>
+    <string name="dj_search_failed">శోధన విఫలమైంది</string>
+    <string name="dj_no_tracks_found">“%1$s” కు పాటలు దొరకలేదు</string>
+    <string name="dj_session_setlist">సెషన్ సెట్‌లిస్ట్ (%1$d పాటలు)</string>
+    <string name="dj_copy">కాపీ</string>
+    <string name="dj_setlist_empty">Auto-Mix లేదా Takeover తర్వాత మిక్స్ చేసిన పాటలు ఇక్కడ కనిపిస్తాయి.</string>
+    <string name="saved_offline">ఆఫ్‌లైన్ ప్లే కోసం సేవ్ చేయబడింది</string>
+    <string name="remove_download">డౌన్‌లోడ్ తొలగించండి</string>
+    <string name="keep_offline">ఉంచండి</string>
+</resources>

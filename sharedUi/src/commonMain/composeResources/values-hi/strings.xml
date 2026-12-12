@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 बार</string>
     <string name="mix_view_seconds">%1$d से.</string>
     <string name="mix_view_bpm">%1$d BPM</string>
+    <string name="quick_tile_share">शेयर</string>
+    <string name="quick_tile_drag_hint">क्रम बदलने के लिए खींचें · आइकन बदलने के लिए पेन दबाएं</string>
 </resources>

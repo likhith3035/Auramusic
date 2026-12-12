@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 Takt</string>
     <string name="mix_view_seconds">%1$d Sek.</string>
     <string name="mix_view_bpm">%1$d BPM</string>
+    <string name="quick_tile_share">Teilen</string>
+    <string name="quick_tile_drag_hint">Zum Sortieren ziehen · Stift zum Icon-Wechsel tippen</string>
 </resources>

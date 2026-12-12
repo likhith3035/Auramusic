@@ -80,7 +80,10 @@ fun TranslationLanguageDialog(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val selected by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(ALERT_CORNER)
-    val appLocale = AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault()
+    val savedAppLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
+    val appLocale = remember(savedAppLanguage) {
+        com.music.bitchord.ui.utils.AppLocaleManager.activeLocale(savedAppLanguage)
+    }
     var query by remember { mutableStateOf("") }
 
     // Names are resolved once per locale rather than per row per frame: the

@@ -17,6 +17,11 @@ class LocalizationTest {
         assertNotNull("Vietnamese language must be in SUPPORTED_LANGUAGES", viLanguage)
         assertEquals(R.string.vietnamese, viLanguage?.nameRes)
         assertEquals(R.string.vietnamese, languageDisplayNameRes("vi"))
+
+        val teLanguage = SUPPORTED_LANGUAGES.firstOrNull { it.tag == "te" }
+        assertNotNull("Telugu language must be in SUPPORTED_LANGUAGES", teLanguage)
+        assertEquals(R.string.telugu, teLanguage?.nameRes)
+        assertEquals(R.string.telugu, languageDisplayNameRes("te"))
     }
 
     @Test

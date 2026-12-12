@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 такт</string>
     <string name="mix_view_seconds">%1$d сек.</string>
     <string name="mix_view_bpm">%1$d bpm</string>
+    <string name="quick_tile_share">Поделиться</string>
+    <string name="quick_tile_drag_hint">Перетащите для сортировки · Карандаш — сменить иконку</string>
 </resources>

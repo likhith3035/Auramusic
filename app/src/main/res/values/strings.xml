@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">AuraMusic</string>
+    <string name="voice_command_hint">Aura Voice command</string>
     <string name="playback_channel_name">Now playing</string>
     <string name="download_channel_name">Downloads</string>
     <string name="download_channel_description">Songs being saved to your Music folder</string>
@@ -226,6 +227,7 @@
     <string name="portuguese">Portuguese</string>
     <string name="indonesian">Indonesian</string>
     <string name="hindi">Hindi</string>
+    <string name="telugu">Telugu</string>
     <string name="japanese">Japanese</string>
     <string name="russian">Russian</string>
     <string name="chinese">Chinese (Simplified)</string>
@@ -1303,4 +1305,110 @@
     <string name="settings_hub_advanced_subtitle">Neural DJ, Radar, Discord RPC, Scrobbling, Diagnostics</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="no_settings_found">No settings match your search</string>
+
+    <!-- Settings Hub Full Localization -->
+    <string name="settings_pill_audio_quality">Audio Quality</string>
+    <string name="settings_pill_appearance">Appearance</string>
+    <string name="settings_pill_music_taste">Music Taste</string>
+    <string name="settings_pill_downloads_storage">Downloads &amp; Storage</string>
+    <string name="settings_pill_about_updates">About &amp; Updates</string>
+    <string name="settings_manage">Manage</string>
+    <string name="settings_theme_nothing_os">Nothing OS</string>
+    <string name="settings_theme_liquid_glass">Liquid Glass</string>
+    <string name="settings_music_taste_summary">Music taste: %1$s</string>
+    <string name="settings_badge_saver_on">SAVER ON</string>
+    <string name="settings_badge_update">UPDATE</string>
+    <string name="settings_about_title">About, What\'s New &amp; Updates</string>
+    <string name="settings_about_subtitle">Welcome tour, changelog, creator &amp; software updates</string>
+    <string name="settings_dev_credit_label">DEVELOPER CREDIT</string>
+    <string name="settings_dev_credit_role">Lead Architecture &amp; Engineering · Bit-Perfect Sound Engine</string>
+    <string name="settings_dev_credit_bio">Crafted with precision for bit-perfect audio, ambient intelligence, and an uncompromising listening experience.</string>
+    <string name="settings_dev_button">Developer</string>
+    <string name="settings_repo_button">Repository</string>
+    <string name="settings_live_badge">LIVE</string>
+    <string name="settings_listeners_count">%1$d listeners</string>
+    <string name="settings_party_active">Active</string>
+    <string name="settings_party_join_host">Join / Host</string>
+
+    <!-- Bilingual Lyrics & Share at Timestamp -->
+    <string name="bilingual_lyrics">Bilingual synced lyrics</string>
+    <string name="bilingual_lyrics_subtitle">Show original karaoke line with translation right below</string>
+    <string name="share_at_timestamp">Share at %1$s</string>
+    <string name="share_from_start">Full track</string>
+    <string name="share_starts_at_badge">Starts @ %1$s</string>
+    <string name="share_snapchat_story_hint">Select \'My Story\' at the top in Snapchat 📸</string>
+    <string name="share_threads_caption">Listening to %1$s by %2$s on AuraMusic 🎵</string>
+
+    <!-- Voice Timer Confirmations, Navigation & Milestones -->
+    <string name="voice_timer_set_duration">Successfully set sleep timer to %1$s</string>
+    <string name="voice_timer_set_until">Successfully set sleep timer until %1$s (%2$s)</string>
+    <string name="voice_timer_set_song_one">Successfully set timer to 1 song</string>
+    <string name="voice_timer_set_songs">Successfully set timer to %1$d songs</string>
+    <string name="voice_timer_added_with_left">Added %1$d min · %2$d min left</string>
+    <string name="voice_timer_added">Added %1$d min to sleep timer</string>
+    <string name="voice_timer_after_song">Successfully set timer after this song</string>
+    <string name="voice_timer_paused">Sleep timer paused</string>
+    <string name="voice_timer_none_to_pause">No active sleep timer to pause</string>
+    <string name="voice_timer_resumed">Sleep timer resumed</string>
+    <string name="voice_timer_none_to_resume">No paused sleep timer to resume</string>
+    <string name="voice_timer_cancelled">Sleep timer cancelled</string>
+    <string name="voice_detection_on">Sleep detection turned ON (%1$dm)</string>
+    <string name="voice_detection_off">Sleep detection turned OFF</string>
+    <string name="voice_fade_on">Gentle fade-out turned ON</string>
+    <string name="voice_fade_off">Gentle fade-out turned OFF</string>
+    <string name="voice_finish_song_on">Finish current song turned ON</string>
+    <string name="voice_finish_song_off">Stops immediately when timer ends</string>
+    <string name="voice_timer_status_time">%1$s left on sleep timer</string>
+    <string name="voice_timer_status_paused">Sleep timer paused · %1$s left</string>
+    <string name="voice_timer_status_songs_one">1 song left on sleep timer</string>
+    <string name="voice_timer_status_songs">%1$d songs left on sleep timer</string>
+    <string name="voice_timer_status_finishing">Stopping after this song ends</string>
+    <string name="voice_timer_status_off">Sleep timer is off</string>
+    <string name="voice_timer_status_detection_suffix"> · Detection ON (%1$dm)</string>
+    <string name="voice_duration_1_hour">1 hour</string>
+    <string name="voice_duration_hours">%1$d hours</string>
+    <string name="voice_duration_1_min">1 minute</string>
+    <string name="voice_duration_mins">%1$d minutes</string>
+    <string name="voice_duration_hrs_mins">%1$dh %2$dm</string>
+
+    <string name="voice_nav_home">Opening Home</string>
+    <string name="voice_nav_explore">Opening Explore</string>
+    <string name="voice_nav_library">Opening Library</string>
+    <string name="voice_nav_search">Opening Search</string>
+    <string name="voice_nav_downloads">Opening Downloads</string>
+    <string name="voice_nav_download_manager">Opening Download Manager</string>
+    <string name="voice_nav_liked">Opening Liked Songs</string>
+    <string name="voice_nav_local">Opening Local Music</string>
+    <string name="voice_nav_history">Opening History</string>
+    <string name="voice_nav_replay">Opening Replay &amp; Milestones</string>
+    <string name="voice_nav_settings">Opening Settings</string>
+    <string name="voice_nav_player">Opening Player</string>
+    <string name="voice_nav_lyrics">Opening Lyrics</string>
+    <string name="voice_nav_queue">Opening Queue</string>
+    <string name="voice_nav_dj">Opening DJ Mode</string>
+    <string name="voice_nav_timer">Opening Sleep Timer</string>
+    <string name="voice_nav_milestones">Opening Milestone Stones</string>
+    <string name="voice_nav_nothing_playing">Nothing is playing right now.</string>
+    <string name="voice_nav_no_milestones">Play a few songs first to unlock Milestones.</string>
+
+    <string name="milestones_title">Listening Milestones</string>
+    <string name="milestones_view_stones">View Stones</string>
+    <string name="milestones_share_stone">Share Stone</string>
+    <string name="milestones_sharing">Sharing...</string>
+    <string name="milestones_save_png">Save PNG</string>
+    <string name="milestones_saving">Saving...</string>
+    <string name="milestones_saved_gallery">Saved to Pictures/AuraMusic!</string>
+    <string name="milestones_save_failed">Could not save.</string>
+    <string name="milestones_top_singers_heading">TOP SINGERS</string>
+    <string name="milestones_top_songs_heading">MOST REPEATED SONGS</string>
+    <string name="milestones_top_singer_tag">TOP SINGER</string>
+    <string name="milestones_top_song_tag">TOP ANTHEM · %1$dx</string>
+    <string name="milestones_plays_min">%1$d plays · %2$dm</string>
+    <string name="milestones_plays_badge">%1$s plays</string>
+    <string name="milestones_sheet_title">Your Milestone Stones</string>
+    <string name="milestones_sheet_subtitle">Share your sculpted listening badges</string>
+    <string name="milestones_stone_plays">Plays Stone</string>
+    <string name="milestones_stone_hours">Hours Stone</string>
+    <string name="milestones_stone_artist">Top Artist</string>
+    <string name="milestones_stone_anthem">Top Anthem</string>
 </resources>

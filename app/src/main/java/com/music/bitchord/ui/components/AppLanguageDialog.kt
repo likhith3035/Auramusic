@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +56,7 @@ val SUPPORTED_LANGUAGES = listOf(
     AppLanguage("pt", R.string.portuguese),
     AppLanguage("id", R.string.indonesian),
     AppLanguage("hi", R.string.hindi),
+    AppLanguage("te", R.string.telugu),
     AppLanguage("ja", R.string.japanese),
     AppLanguage("ru", R.string.russian),
     AppLanguage("zh", R.string.chinese),
@@ -85,9 +87,16 @@ fun AppLanguageDialog(
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val savedAppLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val shape = RoundedCornerShape(ALERT_CORNER)
-    val currentLanguage = AppCompatDelegate.getApplicationLocales().get(0)?.language
-        ?: Locale.getDefault().language
+    val currentLanguage = remember(savedAppLanguage) {
+        if (savedAppLanguage.isNotBlank()) {
+            Locale.forLanguageTag(savedAppLanguage).language
+        } else {
+            AppCompatDelegate.getApplicationLocales().get(0)?.language ?: Locale.getDefault().language
+        }
+    }
 
     Box(
         modifier = modifier
@@ -160,8 +169,9 @@ fun AppLanguageDialog(
                         language = language,
                         selected = language.tag == currentLanguage,
                         onClick = {
-                            AppCompatDelegate.setApplicationLocales(
-                                LocaleListCompat.forLanguageTags(language.tag),
+                            com.music.bitchord.ui.utils.AppLocaleManager.applyLanguage(
+                                context = context,
+                                tag = language.tag,
                             )
                             onDismiss()
                         },

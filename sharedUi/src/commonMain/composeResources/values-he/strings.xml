@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">תיבה 1</string>
     <string name="mix_view_seconds">%1$d שנ׳</string>
     <string name="mix_view_bpm">%1$d BPM</string>
+    <string name="quick_tile_share">שתף</string>
+    <string name="quick_tile_drag_hint">גרור לסידור · הקש על העיפרון להחלפת סמל</string>
 </resources>

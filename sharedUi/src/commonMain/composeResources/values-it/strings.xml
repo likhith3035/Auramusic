@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 battuta</string>
     <string name="mix_view_seconds">%1$d s</string>
     <string name="mix_view_bpm">%1$d bpm</string>
+    <string name="quick_tile_share">Condividi</string>
+    <string name="quick_tile_drag_hint">Trascina per ordinare · Tocca la matita per cambiare icona</string>
 </resources>

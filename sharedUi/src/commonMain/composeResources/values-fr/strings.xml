@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 mesure</string>
     <string name="mix_view_seconds">%1$d s</string>
     <string name="mix_view_bpm">%1$d BPM</string>
+    <string name="quick_tile_share">Partager</string>
+    <string name="quick_tile_drag_hint">Glisser pour trier · Appuyer sur le crayon pour changer l\'icône</string>
 </resources>

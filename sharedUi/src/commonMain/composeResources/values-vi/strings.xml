@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 ô nhịp</string>
     <string name="mix_view_seconds">%1$d giây</string>
     <string name="mix_view_bpm">%1$d bpm</string>
+    <string name="quick_tile_share">Chia sẻ</string>
+    <string name="quick_tile_drag_hint">Kéo để sắp xếp · Nhấn bút để đổi biểu tượng</string>
 </resources>

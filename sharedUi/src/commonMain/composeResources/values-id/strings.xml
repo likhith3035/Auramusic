@@ -210,4 +210,6 @@
     <string name="mix_view_one_bar">1 Bar</string>
     <string name="mix_view_seconds">%1$d dtk</string>
     <string name="mix_view_bpm">%1$d bpm</string>
+    <string name="quick_tile_share">Bagikan</string>
+    <string name="quick_tile_drag_hint">Seret untuk mengurutkan · Ketuk pensil untuk ubah ikon</string>
 </resources>

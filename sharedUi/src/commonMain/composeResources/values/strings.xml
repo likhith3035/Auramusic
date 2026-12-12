@@ -210,4 +210,96 @@
     <string name="mix_view_one_bar">1 Bar</string>
     <string name="mix_view_seconds">%1$d sec</string>
     <string name="mix_view_bpm">%1$d bpm</string>
+
+    <!-- Bilingual Synced Lyrics -->
+    <string name="bilingual_lyrics_toggle">Bilingual</string>
+    <string name="lyrics_bilingual_with">Original + %1$s</string>
+
+    <!-- Cellular Video Auto-Switch Banner -->
+    <string name="cellular_detected">CELLULAR DETECTED</string>
+    <string name="cellular_switched_studio_audio">Switched to Studio Audio (Saved ~40 MB)</string>
+    <string name="watch_anyway">WATCH ANYWAY</string>
+
+    <!-- Quick Controls Customizer -->
+    <string name="customize_icons">Customize Icons</string>
+    <string name="customize_quick_controls">Customize Quick Controls</string>
+    <string name="customize_quick_controls_subtitle">Arrange icons, choose count &amp; hide extras like Quick Settings</string>
+    <string name="icons_shown_on_main_row">ICONS SHOWN ON MAIN ROW</string>
+    <string name="quick_controls_all">All</string>
+    <string name="active_order_count">ACTIVE ORDER (%1$d)</string>
+    <string name="hold_or_tap_to_add">HOLD / TAP + TO ADD</string>
+    <string name="quick_tile_like">Like</string>
+    <string name="quick_tile_download">Download</string>
+    <string name="quick_tile_sleep_timer">Sleep Timer</string>
+    <string name="quick_tile_dj_mode">DJ Mode</string>
+    <string name="quick_tile_voice">Aura Voice</string>
+    <string name="quick_tile_visualizer">Visualizer</string>
+    <string name="quick_tile_lyrics">Lyrics</string>
+    <string name="quick_tile_queue">Queue</string>
+    <string name="quick_tile_shuffle">Shuffle</string>
+    <string name="quick_tile_repeat">Repeat</string>
+    <string name="quick_tile_autoplay">AutoPlay</string>
+    <string name="quick_tile_output">Output / Cast</string>
+    <string name="quick_tile_listen_together">Jam Party</string>
+    <string name="quick_tile_more">More Menu</string>
+    <string name="quick_tile_share">Share</string>
+    <string name="quick_tile_drag_hint">Drag handle to reorder · Tap pencil to swap icon</string>
+
+    <!-- DJ Console -->
+    <string name="close">Close</string>
+    <string name="dj_console_title">AURA DJ CONSOLE</string>
+    <string name="dj_quantize_on">Q: ON</string>
+    <string name="dj_quantize_off">Q: OFF</string>
+    <string name="dj_queue_count">QUEUE (%1$d)</string>
+    <string name="dj_close_console">Close DJ Console</string>
+    <string name="dj_deck_a">DECK A</string>
+    <string name="dj_deck_b">DECK B</string>
+    <string name="dj_in_phase">IN PHASE</string>
+    <string name="dj_sync">SYNC</string>
+    <string name="dj_load">LOAD</string>
+    <string name="dj_change">CHANGE</string>
+    <string name="dj_tap_load_hint">Tap LOAD to pick a track</string>
+    <string name="dj_ready_beatmatch">Ready for beatmatching</string>
+    <string name="dj_share_deck">Share track</string>
+    <string name="dj_cue">CUE</string>
+    <string name="dj_stop">STOP</string>
+    <string name="dj_tab_main">MAIN</string>
+    <string name="dj_tab_eq">EQ</string>
+    <string name="dj_tab_loops">LOOPS &amp; CUES</string>
+    <string name="dj_tab_fx">FX &amp; PADS</string>
+    <string name="dj_tab_tempo">TEMPO / PRO</string>
+    <string name="dj_tab_setlist">SETLIST</string>
+    <string name="dj_deck_a_vol">DECK A VOL</string>
+    <string name="dj_deck_b_vol">DECK B VOL</string>
+    <string name="dj_headphone_a">HEADPHONE A</string>
+    <string name="dj_headphone_b">HEADPHONE B</string>
+    <string name="dj_split_cue">SPLIT CUE</string>
+    <string name="dj_brake_a">BRAKE A</string>
+    <string name="dj_braking_a">BRAKING A...</string>
+    <string name="dj_brake_b">BRAKE B</string>
+    <string name="dj_braking_b">BRAKING B...</string>
+    <string name="dj_fader_rev">FADER: REV</string>
+    <string name="dj_fader_norm">FADER: NORM</string>
+    <string name="dj_smooth_blend">SMOOTH BLEND</string>
+    <string name="dj_scratch_cut">SCRATCH CUT</string>
+    <string name="dj_auto_mix">AUTO-MIX</string>
+    <string name="dj_mixing">MIXING...</string>
+    <string name="dj_swap_decks">SWAP A ⇄ B</string>
+    <string name="dj_takeover">TAKEOVER</string>
+    <string name="dj_key_lock">KEY LOCK</string>
+    <string name="dj_pitch">PITCH</string>
+    <string name="dj_hold_cue_clear">Hold cue to clear</string>
+    <string name="dj_queue_search_title">DJ QUEUE &amp; SEARCH</string>
+    <string name="dj_load_deck_a">LOAD TO DECK A</string>
+    <string name="dj_load_deck_b">LOAD TO DECK B</string>
+    <string name="dj_search_hint">Search YT Music or paste YouTube link...</string>
+    <string name="dj_searching">Searching...</string>
+    <string name="dj_search_failed">Search failed</string>
+    <string name="dj_no_tracks_found">No tracks found for “%1$s”</string>
+    <string name="dj_session_setlist">SESSION SETLIST (%1$d TRACKS)</string>
+    <string name="dj_copy">COPY</string>
+    <string name="dj_setlist_empty">Mixed transitions appear here automatically after Auto-Mix or Takeover.</string>
+    <string name="saved_offline">Saved for offline playback</string>
+    <string name="remove_download">Remove download</string>
+    <string name="keep_offline">Keep</string>
 </resources>
