@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -51,6 +52,17 @@ val listenTogetherServer: String = (
         ?: System.getenv("LISTEN_TOGETHER_SERVER")
         ?: "https://auramusic-kjov.onrender.com"
     ).trim().trimEnd('/')
+
+val shareWebOrigin: String = (
+    localProps.getProperty("SHARE_WEB_ORIGIN")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("SHARE_WEB_ORIGIN")?.takeIf { it.isNotBlank() }
+        ?: "https://auramusic-web-psi.vercel.app"
+    ).trim().trimEnd('/')
+
+val shareWebHost: String = runCatching { URI(shareWebOrigin).host }
+    .getOrNull()
+    ?.takeIf { it.isNotBlank() }
+    ?: "auramusic-web-psi.vercel.app"
 
 val addonAuthServer: String = (
     localProps.getProperty("ADDON_AUTH_SERVER")
@@ -111,6 +123,12 @@ android {
             "LISTEN_TOGETHER_SERVER",
             "\"${listenTogetherServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
+        buildConfigField(
+            "String",
+            "SHARE_WEB_ORIGIN",
+            "\"${shareWebOrigin.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        manifestPlaceholders["shareWebHost"] = shareWebHost
         buildConfigField(
             "String",
             "ADDON_AUTH_URL",
@@ -455,6 +473,10 @@ dependencies {
     // files, which would put an offline conversion step between the model and
     // the app for a saving that does not matter in a self-distributed APK.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+
+    // ---- Offline "Hey Aura" wake-word spotter (Apache 2.0, zero API key) ----
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75")
 
     // ---- Casting: Google Cast sender + the route discovery it sits on ----
     // The framework and the router only. media3-cast is left out on purpose:

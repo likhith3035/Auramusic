@@ -34,6 +34,34 @@ if (-not $buildToolsDir) {
 }
 $buildTools = Join-Path $buildToolsDir.FullName "apksigner.bat"
 
+$keystorePropsFile = Join-Path $PSScriptRoot "keystore.properties"
+if ([string]::IsNullOrWhiteSpace($KeystorePath) -and (Test-Path $keystorePropsFile)) {
+    $kp = @{}
+    foreach ($line in Get-Content $keystorePropsFile) {
+        if ($line -match '^\s*([^#=]+?)\s*=\s*(.*)$') {
+            $kp[$matches[1].Trim()] = $matches[2].Trim()
+        }
+    }
+    if ($kp.ContainsKey("storeFile") -and -not [string]::IsNullOrWhiteSpace($kp["storeFile"])) {
+        $resolvedStore = if ([System.IO.Path]::IsPathRooted($kp["storeFile"])) {
+            $kp["storeFile"]
+        } else {
+            Join-Path $PSScriptRoot $kp["storeFile"]
+        }
+        $KeystorePath = $resolvedStore
+        if ([string]::IsNullOrWhiteSpace($KeystorePass) -and $kp.ContainsKey("storePassword")) {
+            $KeystorePass = $kp["storePassword"]
+        }
+        if ([string]::IsNullOrWhiteSpace($KeyAlias) -and $kp.ContainsKey("keyAlias")) {
+            $KeyAlias = $kp["keyAlias"]
+        }
+        if ([string]::IsNullOrWhiteSpace($KeyPass) -and $kp.ContainsKey("keyPassword")) {
+            $KeyPass = $kp["keyPassword"]
+        }
+        Write-Host "Loaded release signing config from keystore.properties ($KeyAlias)." -ForegroundColor Cyan
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($KeystorePath)) {
     if ($AllowDebugSignForLocalTest) {
         $KeystorePath = "$env:USERPROFILE\.android\debug.keystore"

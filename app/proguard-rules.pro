@@ -24,6 +24,9 @@
 # ONNX Runtime and QuickJS are called from JNI, which R8 cannot see. SMBJ picks
 # its BouncyCastle providers and event bus handlers reflectively.
 -keep class ai.onnxruntime.** { *; }
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn java.awt.**
 -keep class com.hierynomus.** { *; }
 -keep class net.engio.mbassy.** { *; }
 -keep class org.bouncycastle.** { *; }
