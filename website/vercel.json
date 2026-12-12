@@ -1,0 +1,55 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/api/assetlinks"
+    },
+    {
+      "source": "/watch",
+      "destination": "/api/page?kind=watch"
+    },
+    {
+      "source": "/playlist",
+      "destination": "/api/page?kind=playlist"
+    },
+    {
+      "source": "/browse/:id",
+      "destination": "/api/page?kind=browse&id=:id"
+    },
+    {
+      "source": "/channel/:id",
+      "destination": "/api/page?kind=channel&id=:id"
+    },
+    {
+      "source": "/invite/:code",
+      "destination": "/api/page?kind=invite&code=:code"
+    },
+    {
+      "source": "/",
+      "destination": "/api/page?kind=home"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Cache-Control", "value": "public, s-maxage=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/logo.png",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, s-maxage=604800" }
+      ]
+    },
+    {
+      "source": "/screens/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, s-maxage=604800" }
+      ]
+    }
+  ]
+}

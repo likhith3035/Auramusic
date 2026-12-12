@@ -1,0 +1,14 @@
+{
+  "name": "auramusic-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AuraMusic smart deep-link hub, showcase, and release portal for Vercel.",
+  "scripts": {
+    "test": "node test/verify.mjs",
+    "dev": "node dev-server.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
