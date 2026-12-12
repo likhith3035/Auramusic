@@ -3,6 +3,7 @@ package com.music.bitchord.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -11,6 +12,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FilterNone
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Reorder
@@ -66,6 +70,11 @@ fun BrowseActionsMenu(
     onShare: (() -> Unit)? = null,
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    onPinToHomeScreen: (() -> Unit)? = null,
+    isAutoDownload: Boolean = false,
+    onToggleAutoDownload: (() -> Unit)? = null,
+    onAddToJamRoom: (() -> Unit)? = null,
+    onRemoveDuplicates: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     onReorder: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
@@ -174,6 +183,26 @@ fun BrowseActionsMenu(
                 )
             }
 
+            onToggleAutoDownload?.let { toggleAuto ->
+                ActionRow(
+                    icon = Icons.Rounded.OfflinePin,
+                    label = "Auto-download new tracks",
+                    accent = MaterialTheme.colorScheme.primary,
+                    value = if (isAutoDownload) "On" else "Off",
+                    tint = if (isAutoDownload) Color(0xFF00E676) else null,
+                    onClick = toggleAuto,
+                )
+            }
+
+            onAddToJamRoom?.let { addToRoom ->
+                ActionRow(
+                    icon = Icons.Rounded.Groups,
+                    label = "Add all to active Jam room",
+                    accent = Color(0xFF10B981),
+                    onClick = addToRoom,
+                )
+            }
+
             onOpen?.let {
                 ActionRow(
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -201,6 +230,15 @@ fun BrowseActionsMenu(
                 )
             }
 
+            onPinToHomeScreen?.let {
+                ActionRow(
+                    icon = Icons.AutoMirrored.Rounded.AddToHomeScreen,
+                    label = "Pin to Home screen",
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = it,
+                )
+            }
+
             if (onRename != null) {
                 ActionRow(
                     icon = Icons.Rounded.Edit,
@@ -221,6 +259,15 @@ fun BrowseActionsMenu(
                     label = stringResource(R.string.reorder_songs),
                     accent = MaterialTheme.colorScheme.primary,
                     onClick = it,
+                )
+            }
+
+            onRemoveDuplicates?.let { dedupe ->
+                ActionRow(
+                    icon = Icons.Rounded.FilterNone,
+                    label = "Remove duplicate tracks",
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = dedupe,
                 )
             }
 

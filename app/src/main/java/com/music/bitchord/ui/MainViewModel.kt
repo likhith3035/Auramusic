@@ -100,6 +100,72 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+data class PlaylistAddSummary(
+    val addedTrackCount: Int,
+    val alreadyThereCount: Int,
+    val failedCount: Int,
+    val addedPlaylistNames: List<String> = emptyList(),
+    val alreadyTherePlaylistNames: List<String> = emptyList(),
+)
+
+internal fun formatPlaylistAddNotice(summary: PlaylistAddSummary, isBatch: Boolean): String? {
+    fun formatNames(names: List<String>): String {
+        val clean = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return when {
+            clean.isEmpty() -> "playlist"
+            clean.size <= 2 -> clean.joinToString(", ")
+            else -> "${clean.take(2).joinToString(", ")} +${clean.size - 2} more"
+        }
+    }
+
+    val addedNames = formatNames(summary.addedPlaylistNames)
+    val alreadyNames = formatNames(summary.alreadyTherePlaylistNames)
+    return when {
+        summary.addedTrackCount > 0 && summary.alreadyThereCount > 0 -> {
+            if (!isBatch && summary.addedPlaylistNames.isNotEmpty() && summary.alreadyTherePlaylistNames.isNotEmpty()) {
+                "Added to $addedNames · Already in $alreadyNames"
+            } else {
+                val trackWord = if (summary.addedTrackCount == 1) "song" else "songs"
+                "Added ${summary.addedTrackCount} $trackWord to $addedNames · ${summary.alreadyThereCount} already in $alreadyNames"
+            }
+        }
+        summary.addedTrackCount > 0 -> {
+            if (!isBatch && summary.addedTrackCount == 1) {
+                "Added to $addedNames"
+            } else {
+                val trackWord = if (summary.addedTrackCount == 1) "song" else "songs"
+                "Added ${summary.addedTrackCount} $trackWord to $addedNames"
+            }
+        }
+        summary.alreadyThereCount > 0 && summary.failedCount == 0 -> {
+            if (summary.alreadyTherePlaylistNames.size == 1 && isBatch && summary.alreadyThereCount > 1) {
+                "All ${summary.alreadyThereCount} songs already in $alreadyNames"
+            } else {
+                "Already in $alreadyNames"
+            }
+        }
+        else -> null
+    }
+}
+
+internal fun findPlaylistDuplicateEntries(entries: List<Song>): List<Pair<String, String>> {
+    val seenVideoIds = HashSet<String>()
+    val seenNameKeys = HashSet<String>()
+    val duplicates = mutableListOf<Pair<String, String>>()
+    for (song in entries) {
+        val sid = song.setVideoId?.takeIf { it.isNotBlank() } ?: continue
+        val normTitle = song.title.trim().lowercase()
+        val normArtist = song.artist.trim().lowercase()
+        val nameKey = if (normTitle.isNotEmpty() && normArtist.isNotEmpty()) "$normTitle|$normArtist" else ""
+        val isDupVideo = !seenVideoIds.add(song.videoId)
+        val isDupMeta = !isDupVideo && nameKey.isNotEmpty() && !seenNameKeys.add(nameKey)
+        if (isDupVideo || isDupMeta) {
+            duplicates.add(sid to song.videoId)
+        }
+    }
+    return duplicates
+}
+
 /** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
 enum class SearchSource { YOUTUBE, LIBRARY }
 
@@ -899,6 +965,112 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
 
+    /**
+     * Tracks `playlistId -> setVideoId` for the song currently open in the playlist picker,
+     * plus an in-memory session cache `accountKey:playlistId -> (videoId -> setVideoId)` so
+     * already-added rows render immediately and can be removed in 1 tap.
+     */
+    private val playlistMembershipCache = ConcurrentHashMap<String, MutableMap<String, String>>()
+    private var membershipLookupJob: Job? = null
+    private var activeMembershipSongId: String? = null
+    private val _pickerContainedPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
+    val pickerContainedPlaylistIds: StateFlow<Set<String>> = _pickerContainedPlaylistIds.asStateFlow()
+    private val _pickerPendingPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
+    val pickerPendingPlaylistIds: StateFlow<Set<String>> = _pickerPendingPlaylistIds.asStateFlow()
+
+    /** Emits tracks added to any playlist enabled in [AppSettings.autoDownloadPlaylists]. */
+    private val _autoDownloadPlaylistTracks = MutableSharedFlow<Pair<com.music.bitchord.download.DownloadTarget, List<Song>>>(
+        extraBufferCapacity = 16,
+    )
+    val autoDownloadPlaylistTracks = _autoDownloadPlaylistTracks
+
+    private fun emitAutoDownloadIfEnabled(
+        browseId: String,
+        title: String,
+        subtitle: String,
+        thumbnailUrl: String?,
+        tracks: List<Song>,
+    ) {
+        if (tracks.isEmpty()) return
+        if (browseId !in AppSettings.autoDownloadPlaylists.value) return
+        _autoDownloadPlaylistTracks.tryEmit(
+            com.music.bitchord.download.DownloadTarget(
+                id = browseId,
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                playlist = true,
+            ) to tracks,
+        )
+    }
+
+    private fun cacheKey(identity: String?, playlistId: String) = "${identity.orEmpty()}:$playlistId"
+
+    private fun refreshPickerMembershipSet(songVideoId: String, playlists: List<UserPlaylist>, identity: String?) {
+        if (activeMembershipSongId != songVideoId) return
+        val contained = LinkedHashSet<String>()
+        for (pl in playlists) {
+            val openMatch = (_detailStack.value.firstOrNull { it.browseId == pl.browseId }
+                ?.songs as? UiState.Success)?.data?.firstOrNull { it.videoId == songVideoId }
+            if (openMatch != null) {
+                playlistMembershipCache
+                    .getOrPut(cacheKey(identity, pl.playlistId)) { ConcurrentHashMap() }[songVideoId] =
+                    openMatch.setVideoId.orEmpty()
+                contained += pl.playlistId
+                continue
+            }
+            val cached = playlistMembershipCache[cacheKey(identity, pl.playlistId)]
+            if (cached != null && cached.containsKey(songVideoId)) {
+                contained += pl.playlistId
+            }
+        }
+        _pickerContainedPlaylistIds.value = contained
+    }
+
+    fun loadPlaylistMembership(song: Song?, playlists: List<UserPlaylist>) {
+        membershipLookupJob?.cancel()
+        if (song == null || !_signedIn.value || playlists.isEmpty()) {
+            activeMembershipSongId = song?.videoId
+            _pickerContainedPlaylistIds.value = emptySet()
+            return
+        }
+        val identity = listenerKey()
+        activeMembershipSongId = song.videoId
+        refreshPickerMembershipSet(song.videoId, playlists, identity)
+
+        val uncached = playlists.take(15).filter { pl ->
+            val openMatch = (_detailStack.value.firstOrNull { it.browseId == pl.browseId }
+                ?.songs as? UiState.Success)?.data?.any { it.videoId == song.videoId } == true
+            !openMatch && playlistMembershipCache[cacheKey(identity, pl.playlistId)] == null
+        }
+        if (uncached.isEmpty()) return
+
+        membershipLookupJob = viewModelScope.launch {
+            val gate = Semaphore(4)
+            coroutineScope {
+                uncached.map { pl ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit {
+                            YtMusicRepository.allSongs(pl.browseId).onSuccess { tracks ->
+                                val map = ConcurrentHashMap<String, String>()
+                                tracks.forEach { t -> map[t.videoId] = t.setVideoId.orEmpty() }
+                                playlistMembershipCache[cacheKey(identity, pl.playlistId)] = map
+                                refreshPickerMembershipSet(song.videoId, playlists, identity)
+                            }
+                        }
+                    }
+                }.forEach { it.await() }
+            }
+        }
+    }
+
+    fun clearPlaylistMembership() {
+        membershipLookupJob?.cancel()
+        activeMembershipSongId = null
+        _pickerContainedPlaylistIds.value = emptySet()
+        _pickerPendingPlaylistIds.value = emptySet()
+    }
+
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
         if (!_signedIn.value || _playlistsLoading.value) return
@@ -987,38 +1159,424 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addToPlaylists(
         playlists: List<UserPlaylist>,
         song: Song,
+        onSummary: (PlaylistAddSummary) -> Unit = {},
         onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
     ) {
         if (!requireSignIn() || playlists.isEmpty()) return
+        val ids = playlists.map { it.playlistId }
+        _pickerPendingPlaylistIds.update { it + ids }
         viewModelScope.launch {
-            val outcomes = playlists.map { addOne(it, song) }
-            onResult(
-                outcomes.count { it == AddOutcome.ADDED },
-                outcomes.count { it == AddOutcome.ALREADY_THERE },
-                outcomes.count { it == AddOutcome.FAILED },
-            )
+            try {
+                val addedNames = mutableListOf<String>()
+                val alreadyNames = mutableListOf<String>()
+                var failedCount = 0
+                for (playlist in playlists) {
+                    when (addOne(playlist, song)) {
+                        AddOutcome.ADDED -> addedNames += playlist.title
+                        AddOutcome.ALREADY_THERE -> alreadyNames += playlist.title
+                        AddOutcome.FAILED -> failedCount++
+                    }
+                }
+                val summary = PlaylistAddSummary(
+                    addedTrackCount = addedNames.size,
+                    alreadyThereCount = alreadyNames.size,
+                    failedCount = failedCount,
+                    addedPlaylistNames = addedNames,
+                    alreadyTherePlaylistNames = alreadyNames,
+                )
+                onSummary(summary)
+                onResult(addedNames.size, alreadyNames.size, failedCount)
+            } finally {
+                _pickerPendingPlaylistIds.update { it - ids.toSet() }
+            }
         }
     }
 
     private enum class AddOutcome { ADDED, ALREADY_THERE, FAILED }
 
     private suspend fun addOne(playlist: UserPlaylist, song: Song): AddOutcome {
+        val identity = listenerKey()
         val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
             ?.songs as? UiState.Success)?.data
         val known = openSongs
             ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
-        if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
+        if (known != null) {
+            val map = ConcurrentHashMap<String, String>()
+            known.forEach { t -> map[t.videoId] = t.setVideoId.orEmpty() }
+            playlistMembershipCache[cacheKey(identity, playlist.playlistId)] = map
+        }
+        if (known?.any { it.videoId == song.videoId } == true) {
+            if (activeMembershipSongId == song.videoId) {
+                _pickerContainedPlaylistIds.update { it + playlist.playlistId }
+            }
+            return AddOutcome.ALREADY_THERE
+        }
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
-                // The playlist's page may be open behind the picker — it is
-                // reachable from a row's own menu on it — so the track goes
-                // into it for the same reason [addSuggestedSong] does.
+                val newSetId = added[song.videoId].orEmpty()
+                playlistMembershipCache
+                    .getOrPut(cacheKey(identity, playlist.playlistId)) { ConcurrentHashMap() }[song.videoId] = newSetId
+                if (activeMembershipSongId == song.videoId) {
+                    _pickerContainedPlaylistIds.update { it + playlist.playlistId }
+                }
                 appendToOpenPlaylist(playlist.browseId, song, added[song.videoId])
+                emitAutoDownloadIfEnabled(
+                    browseId = playlist.browseId,
+                    title = playlist.title,
+                    subtitle = playlist.subtitle,
+                    thumbnailUrl = playlist.thumbnailUrl,
+                    tracks = listOf(song),
+                )
                 AddOutcome.ADDED
             },
             onFailure = { AddOutcome.FAILED },
         )
+    }
+
+    /** Batch-adds multiple selected [songs] to each picked [playlists], skipping duplicates. */
+    fun addSongsBatchToPlaylists(
+        playlists: List<UserPlaylist>,
+        songs: List<Song>,
+        onResult: (PlaylistAddSummary) -> Unit = {},
+    ) {
+        if (!requireSignIn() || playlists.isEmpty() || songs.isEmpty()) return
+        val distinctSongs = songs.distinctBy { it.videoId }
+        val ids = playlists.map { it.playlistId }
+        _pickerPendingPlaylistIds.update { it + ids }
+        viewModelScope.launch {
+            try {
+                var totalAdded = 0
+                var totalAlready = 0
+                var failed = 0
+                val addedNames = mutableListOf<String>()
+                val alreadyNames = mutableListOf<String>()
+                val identity = listenerKey()
+                for (playlist in playlists) {
+                    val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
+                        ?.songs as? UiState.Success)?.data
+                    val known = openSongs ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
+                    val existingIds = known?.mapTo(HashSet()) { it.videoId } ?: emptySet()
+                    val fresh = distinctSongs.filterNot { it.videoId in existingIds }
+                    val skippedHere = distinctSongs.size - fresh.size
+                    if (skippedHere > 0) {
+                        totalAlready += skippedHere
+                        alreadyNames += playlist.title
+                    }
+                    if (fresh.isEmpty()) {
+                        continue
+                    }
+                    var addedHere = 0
+                    var failedHere = false
+                    val addedTracks = mutableListOf<Song>()
+                    for (chunk in fresh.chunked(50)) {
+                        YtMusicRepository.addToPlaylist(playlist.playlistId, chunk.map { it.videoId }).fold(
+                            onSuccess = { addedMap ->
+                                libraryStale = true
+                                val cache = playlistMembershipCache
+                                    .getOrPut(cacheKey(identity, playlist.playlistId)) { ConcurrentHashMap() }
+                                chunk.forEach { track ->
+                                    cache[track.videoId] = addedMap[track.videoId].orEmpty()
+                                    appendToOpenPlaylist(playlist.browseId, track, addedMap[track.videoId])
+                                    addedTracks.add(track)
+                                }
+                                addedHere += chunk.size
+                            },
+                            onFailure = {
+                                failedHere = true
+                            },
+                        )
+                    }
+                    if (addedHere > 0) {
+                        addedNames += playlist.title
+                        totalAdded += addedHere
+                        emitAutoDownloadIfEnabled(
+                            browseId = playlist.browseId,
+                            title = playlist.title,
+                            subtitle = playlist.subtitle,
+                            thumbnailUrl = playlist.thumbnailUrl,
+                            tracks = addedTracks,
+                        )
+                    }
+                    if (failedHere) failed++
+                }
+                onResult(
+                    PlaylistAddSummary(
+                        addedTrackCount = totalAdded,
+                        alreadyThereCount = totalAlready,
+                        failedCount = failed,
+                        addedPlaylistNames = addedNames,
+                        alreadyTherePlaylistNames = alreadyNames,
+                    ),
+                )
+            } finally {
+                _pickerPendingPlaylistIds.update { it - ids.toSet() }
+            }
+        }
+    }
+
+    /** Appends [songs] directly into an open YouTube or Local playlist. */
+    fun addSongsToOpenPlaylist(
+        browseId: String,
+        songs: List<Song>,
+        onResult: (added: Int, skippedAlready: Int) -> Unit = { _, _ -> },
+    ) {
+        if (songs.isEmpty()) {
+            onResult(0, 0)
+            return
+        }
+        val distinct = songs.distinctBy { it.videoId }
+        if (browseId.startsWith("local:")) {
+            val added = com.music.bitchord.data.spotify.LocalPlaylistStore.addSongs(browseId, distinct)
+            val skipped = (distinct.size - added).coerceAtLeast(0)
+            if (added > 0) {
+                val updated = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+                if (updated != null) {
+                    _detailStack.value = _detailStack.value.map { page ->
+                        if (page.browseId == browseId) page.copy(songs = UiState.Success(updated.songs)) else page
+                    }
+                }
+            }
+            onResult(added, skipped)
+            return
+        }
+        if (!requireSignIn()) {
+            onResult(0, 0)
+            return
+        }
+        val playlistId = browseId.removePrefix("VL")
+        viewModelScope.launch {
+            val openPage = _detailStack.value.firstOrNull { it.browseId == browseId }
+            val existingSongs = (openPage?.songs as? UiState.Success)?.data
+                ?: YtMusicRepository.allSongs(browseId).getOrNull()
+                ?: emptyList()
+            val existingIds = existingSongs.mapTo(HashSet()) { it.videoId }
+            val fresh = distinct.filterNot { it.videoId in existingIds }
+            val skippedAlready = distinct.size - fresh.size
+            if (fresh.isEmpty()) {
+                onResult(0, skippedAlready)
+                return@launch
+            }
+            var addedCount = 0
+            val addedTracks = mutableListOf<Song>()
+            val identity = listenerKey()
+            for (chunk in fresh.chunked(50)) {
+                YtMusicRepository.addToPlaylist(playlistId, chunk.map { it.videoId }).onSuccess { addedMap ->
+                    libraryStale = true
+                    val cache = playlistMembershipCache
+                        .getOrPut(cacheKey(identity, playlistId)) { ConcurrentHashMap() }
+                    chunk.forEach { track ->
+                        cache[track.videoId] = addedMap[track.videoId].orEmpty()
+                        appendToOpenPlaylist(browseId, track, addedMap[track.videoId])
+                        addedTracks.add(track)
+                    }
+                    addedCount += chunk.size
+                }
+            }
+            if (addedTracks.isNotEmpty()) {
+                emitAutoDownloadIfEnabled(
+                    browseId = browseId,
+                    title = openPage?.title.orEmpty(),
+                    subtitle = openPage?.subtitle.orEmpty(),
+                    thumbnailUrl = openPage?.thumbnailUrl,
+                    tracks = addedTracks,
+                )
+            }
+            onResult(addedCount, skippedAlready)
+        }
+    }
+
+    /** Removes multiple selected [songs] from an open YouTube or Local playlist. */
+    fun removeSongsFromOpenPlaylist(
+        browseId: String,
+        songs: List<Song>,
+        onResult: (removed: Int) -> Unit = {},
+    ) {
+        if (songs.isEmpty()) {
+            onResult(0)
+            return
+        }
+        if (browseId.startsWith("local:")) {
+            val videoIds = songs.mapTo(HashSet()) { it.videoId }
+            val removed = com.music.bitchord.data.spotify.LocalPlaylistStore.removeSongs(browseId, videoIds)
+            if (removed > 0) {
+                val updated = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+                if (updated != null) {
+                    _detailStack.value = _detailStack.value.map { page ->
+                        if (page.browseId == browseId) page.copy(songs = UiState.Success(updated.songs)) else page
+                    }
+                }
+            }
+            onResult(removed)
+            return
+        }
+        if (!requireSignIn()) {
+            onResult(0)
+            return
+        }
+        val playlistId = browseId.removePrefix("VL")
+        viewModelScope.launch {
+            val selectedIds = songs.mapTo(HashSet()) { it.videoId }
+            var withSetIds = songs.mapNotNull { s -> s.setVideoId?.takeIf { it.isNotBlank() }?.let { it to s.videoId } }
+            if (withSetIds.size < songs.size) {
+                val entries = YtMusicRepository.playlistEntries(browseId).getOrNull().orEmpty()
+                val byVideo = entries.associateBy { it.videoId }
+                withSetIds = songs.mapNotNull { s ->
+                    val sid = s.setVideoId?.takeIf { it.isNotBlank() } ?: byVideo[s.videoId]?.setVideoId
+                    sid?.takeIf { it.isNotBlank() }?.let { it to s.videoId }
+                }
+            }
+            if (withSetIds.isEmpty()) {
+                onResult(0)
+                return@launch
+            }
+            var removedCount = 0
+            val removedSetIds = HashSet<String>()
+            val removedVideoIds = HashSet<String>()
+            val identity = listenerKey()
+            for (chunk in withSetIds.chunked(50)) {
+                YtMusicRepository.removeFromPlaylist(playlistId, chunk).onSuccess {
+                    libraryStale = true
+                    chunk.forEach { (sid, vid) ->
+                        removedSetIds += sid
+                        removedVideoIds += vid
+                        playlistMembershipCache[cacheKey(identity, playlistId)]?.remove(vid)
+                    }
+                    removedCount += chunk.size
+                }
+            }
+            if (removedCount > 0) {
+                _detailStack.value = _detailStack.value.map { page ->
+                    val list = (page.songs as? UiState.Success)?.data
+                    if (page.browseId != browseId || list == null) {
+                        page
+                    } else {
+                        page.copy(
+                            songs = UiState.Success(
+                                list.filterNot {
+                                    (it.setVideoId != null && it.setVideoId in removedSetIds) ||
+                                        it.videoId in removedVideoIds ||
+                                        (selectedIds.contains(it.videoId) && it.setVideoId in removedSetIds)
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+            onResult(removedCount)
+        }
+    }
+
+    /** Scans [playlist] for duplicate videoIds or identical title+artist entries and removes extras. */
+    fun removePlaylistDuplicates(
+        playlist: UserPlaylist,
+        onResult: (removedCount: Int) -> Unit = {},
+    ) {
+        if (!requireSignIn()) {
+            onResult(0)
+            return
+        }
+        viewModelScope.launch {
+            val entries = YtMusicRepository.playlistEntries(playlist.browseId).getOrNull()
+            if (entries == null) {
+                onResult(-1)
+                return@launch
+            }
+            val duplicates = findPlaylistDuplicateEntries(entries)
+            if (duplicates.isEmpty()) {
+                onResult(0)
+                return@launch
+            }
+            var removedCount = 0
+            val removedSetIds = HashSet<String>()
+            for (chunk in duplicates.chunked(50)) {
+                YtMusicRepository.removeFromPlaylist(playlist.playlistId, chunk).onSuccess {
+                    libraryStale = true
+                    chunk.forEach { (sid, _) -> removedSetIds += sid }
+                    removedCount += chunk.size
+                }
+            }
+            if (removedCount > 0) {
+                playlistMembershipCache.remove(cacheKey(listenerKey(), playlist.playlistId))
+                _detailStack.value = _detailStack.value.map { page ->
+                    val list = (page.songs as? UiState.Success)?.data
+                    if (page.browseId != playlist.browseId || list == null) {
+                        page
+                    } else {
+                        page.copy(songs = UiState.Success(list.filterNot { it.setVideoId in removedSetIds }))
+                    }
+                }
+            }
+            onResult(removedCount)
+        }
+    }
+
+    fun removeSongFromPlaylist(
+        playlist: UserPlaylist,
+        song: Song,
+        onResult: (removed: Boolean) -> Unit = {},
+    ) {
+        if (!requireSignIn()) {
+            onResult(false)
+            return
+        }
+        val identity = listenerKey()
+        _pickerPendingPlaylistIds.update { it + playlist.playlistId }
+        viewModelScope.launch {
+            try {
+                var setVideoId = playlistMembershipCache[cacheKey(identity, playlist.playlistId)]
+                    ?.get(song.videoId)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
+                        ?.songs as? UiState.Success)?.data
+                        ?.firstOrNull { it.videoId == song.videoId }
+                        ?.setVideoId
+                if (setVideoId.isNullOrBlank()) {
+                    val entries = YtMusicRepository.playlistEntries(playlist.browseId).getOrNull()
+                    if (entries != null) {
+                        val map = ConcurrentHashMap<String, String>()
+                        entries.forEach { t -> map[t.videoId] = t.setVideoId.orEmpty() }
+                        playlistMembershipCache[cacheKey(identity, playlist.playlistId)] = map
+                        setVideoId = map[song.videoId]?.takeIf { it.isNotBlank() }
+                    }
+                }
+                if (setVideoId.isNullOrBlank()) {
+                    onResult(false)
+                    return@launch
+                }
+                val resolvedSetId = setVideoId
+                YtMusicRepository.removeFromPlaylist(
+                    playlist.playlistId,
+                    listOf(resolvedSetId to song.videoId),
+                ).fold(
+                    onSuccess = {
+                        libraryStale = true
+                        playlistMembershipCache[cacheKey(identity, playlist.playlistId)]?.remove(song.videoId)
+                        if (activeMembershipSongId == song.videoId) {
+                            _pickerContainedPlaylistIds.update { it - playlist.playlistId }
+                        }
+                        _detailStack.value = _detailStack.value.map { page ->
+                            val songs = (page.songs as? UiState.Success)?.data
+                            if (page.browseId != playlist.browseId || songs == null) {
+                                page
+                            } else {
+                                page.copy(
+                                    songs = UiState.Success(
+                                        songs.filterNot {
+                                            it.setVideoId == resolvedSetId || it.videoId == song.videoId
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                        onResult(true)
+                    },
+                    onFailure = { onResult(false) },
+                )
+            } finally {
+                _pickerPendingPlaylistIds.update { it - playlist.playlistId }
+            }
+        }
     }
 
     /**
@@ -1057,6 +1615,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // fetch that used to run here answered without it — see
                     // [editPlaylistShelf]. Leads the shelf because it is the
                     // newest, which is the order the feed itself comes in.
+                    playlistMembershipCache
+                        .getOrPut(cacheKey(listenerKey(), playlistId)) { ConcurrentHashMap() }
+                        .apply { song?.let { put(it.videoId, "") } }
+                    if (song != null && activeMembershipSongId == song.videoId) {
+                        _pickerContainedPlaylistIds.update { it + playlistId }
+                    }
                     _playlists.value = listOf(created) +
                         _playlists.value.filterNot { it.playlistId == created.playlistId }
                     editPlaylistShelf { items ->
@@ -1107,6 +1671,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             subtitle = "${videoIds.size} songs",
                             thumbnailUrl = null,
                         )
+                        playlistMembershipCache
+                            .getOrPut(cacheKey(listenerKey(), playlistId)) { ConcurrentHashMap() }
+                            .apply { videoIds.forEach { put(it, "") } }
+                        if (activeMembershipSongId != null && activeMembershipSongId in videoIds) {
+                            _pickerContainedPlaylistIds.update { it + playlistId }
+                        }
                         _playlists.value = listOf(created) +
                             _playlists.value.filterNot { it.playlistId == created.playlistId }
                         editPlaylistShelf { items ->
@@ -1202,6 +1772,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     appendToOpenPlaylist(browseId, song, added[song.videoId])
+                    val openPage = _detailStack.value.firstOrNull { it.browseId == browseId }
+                    emitAutoDownloadIfEnabled(
+                        browseId = browseId,
+                        title = openPage?.title.orEmpty(),
+                        subtitle = openPage?.subtitle.orEmpty(),
+                        thumbnailUrl = openPage?.thumbnailUrl,
+                        tracks = listOf(song),
+                    )
                 },
                 onFailure = {},
             )
@@ -2783,6 +3361,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         subtitle: String = "",
         thumbnailUrl: String? = null,
         type: BrowseType = BrowseType.OTHER,
+        sharedBy: String? = null,
     ) {
         // A fast double tap used to push two identical loading pages and launch
         // two identical browse requests. Besides wasting the connection, both
@@ -2805,6 +3384,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = resolved,
+            sharedBy = sharedBy?.trim()?.takeIf { it.isNotEmpty() },
         )
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
@@ -2835,6 +3415,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var monthlyListenerCount: String? = null
             /** Whether this artist is subscribed to — see [DetailPage.subscription]. */
             var subscription: SubscriptionState? = null
+            var localOwner: String? = null
             val localPlaylist = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
             val remote = remoteLibrary(browseId)
             // A release downloaded whole and opened by its YouTube id — the
@@ -2855,6 +3436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val state = when {
                 localPlaylist != null -> {
                     name = localPlaylist.title
+                    localOwner = localPlaylist.creatorName
                     credit = getApplication<Application>().getString(R.string.local_playlist_subtitle, localPlaylist.songs.size)
                     artwork = localPlaylist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
                     if (localPlaylist.songs.isEmpty()) UiState.Error(text(R.string.spotify_import_empty_playlist))
@@ -2967,6 +3549,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         subscriberCountText = subscriberCountText,
                         monthlyListenerCount = monthlyListenerCount,
                         subscription = subscription,
+                        sharedBy = it.sharedBy ?: localOwner,
                     )
                 } else {
                     it
@@ -2977,6 +3560,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
         }
     }
+
+    /**
+     * Opens a shared self-contained AuraMusic playlist link (`?d=...`) with creator
+     * attribution and instant playback, hydrating any ID-only entries in the background.
+     */
+    fun openSharedPlaylist(payload: com.music.bitchord.data.link.SharedPlaylistPayload) {
+        val encodedToken = com.music.bitchord.data.link.SharedPlaylistPayload.encode(payload)
+        val browseId = "shared:playlist:$encodedToken"
+        if (_detailStack.value.lastOrNull()?.browseId == browseId) return
+        val initialSongs = payload.tracks.map { tr ->
+            Song(
+                videoId = tr.videoId,
+                title = tr.title.ifBlank { "Track ${tr.videoId}" },
+                artist = tr.artist.ifBlank { payload.creatorName ?: "AuraMusic" },
+                thumbnailUrl = "https://i.ytimg.com/vi/${tr.videoId}/hqdefault.jpg",
+            )
+        }
+        val creator = payload.creatorName?.trim()?.takeIf { it.isNotEmpty() }
+        val subtitle = getApplication<Application>().getString(R.string.local_playlist_subtitle, initialSongs.size)
+        _detailStack.value += DetailPage(
+            browseId = browseId,
+            title = payload.title,
+            subtitle = subtitle,
+            thumbnailUrl = initialSongs.firstOrNull()?.thumbnailUrl,
+            songs = if (initialSongs.isEmpty()) {
+                UiState.Error(text(R.string.spotify_import_empty_playlist))
+            } else {
+                UiState.Success(initialSongs)
+            },
+            type = BrowseType.PLAYLIST,
+            sharedBy = creator,
+        )
+        // Hydrate any tracks sent as videoId-only without delaying UI open.
+        val missingIndices = initialSongs.indices.filter { payload.tracks[it].title.isBlank() }
+        if (missingIndices.isNotEmpty()) {
+            viewModelScope.launch {
+                val updated = initialSongs.toMutableList()
+                missingIndices.take(15).forEach { idx ->
+                    val vid = updated[idx].videoId
+                    val fetched = YtMusicRepository.radio(vid).getOrNull()?.firstOrNull { it.videoId == vid }
+                    if (fetched != null) {
+                        updated[idx] = fetched
+                    }
+                }
+                _detailStack.value = _detailStack.value.map { page ->
+                    if (page.browseId == browseId) {
+                        page.copy(
+                            songs = UiState.Success(updated.toList()),
+                            thumbnailUrl = page.thumbnailUrl ?: updated.firstOrNull()?.thumbnailUrl,
+                        )
+                    } else {
+                        page
+                    }
+                }
+            }
+        }
+    }
+
+    /** Saves the current playback queue as a reusable local playlist with optional creator credit. */
+    fun saveQueueAsPlaylist(
+        title: String,
+        songs: List<Song>,
+        creatorName: String? = null,
+    ): com.music.bitchord.data.spotify.LocalPlaylist =
+        com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(
+            title = title.trim().ifEmpty { "Saved Queue" },
+            songs = songs.distinctBy { it.videoId },
+            creatorName = creatorName,
+        )
 
     /**
      * A Spotify playlist opened as an ordinary playlist page.
@@ -3061,6 +3713,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reloadLocalDetail(browseId: String) {
         viewModelScope.launch {
             val context = getApplication<Application>()
+            var localOwner: String? = null
             val localPlaylist = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
             val remote = remoteLibrary(browseId)
             val state: UiState<List<Song>> = when {

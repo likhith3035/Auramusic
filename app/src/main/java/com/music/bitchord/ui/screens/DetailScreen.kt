@@ -4,14 +4,19 @@ import android.os.Build
 import com.music.bitchord.R
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,22 +51,37 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.ui.graphics.luminance
-import com.music.bitchord.data.model.LibraryState
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.luminance
+import com.music.bitchord.data.model.LibraryState
+import com.music.bitchord.download.Downloads
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -286,6 +306,15 @@ fun DetailScreen(
     onLoadReleaseLibrary: ((String) -> Unit)? = null,
     /** Null where saving isn't offered — a guest. */
     onToggleReleaseLibrary: ((String) -> Unit)? = null,
+    onSaveSharedPlaylist: (() -> Unit)? = null,
+    sharedPlaylistSaved: Boolean = false,
+    onAddSongsToPlaylist: (() -> Unit)? = null,
+    onOpenBatchPlaylistPicker: ((List<Song>) -> Unit)? = null,
+    onQueueSelectedNext: ((List<Song>) -> Unit)? = null,
+    onAddSelectedToQueue: ((List<Song>) -> Unit)? = null,
+    onDownloadSelected: ((List<Song>) -> Unit)? = null,
+    onRemoveSelectedFromPlaylist: ((List<Song>) -> Unit)? = null,
+    onAddSelectedToJamRoom: ((List<Song>) -> Unit)? = null,
     /**
      * How the track list is ordered — the release's own running order by
      * default, or alphabetical. Owned by the caller rather than this page
@@ -332,6 +361,10 @@ fun DetailScreen(
     // page that appears to have lost most of its tracks.
     var searching by rememberSaveable(page.browseId) { mutableStateOf(false) }
     var query by rememberSaveable(page.browseId) { mutableStateOf("") }
+    var downloadedOnly by rememberSaveable(page.browseId) { mutableStateOf(false) }
+    var selecting by remember(page.browseId) { mutableStateOf(false) }
+    var selectedVideoIds by remember(page.browseId) { mutableStateOf<Set<String>>(emptySet()) }
+    val savedDownloadIds by Downloads.saved.collectAsStateWithLifecycle()
     // Whether the field still owes the keyboard an appearance. Held here rather
     // than in the field, which is a row in a lazy list: scrolled out of sight it
     // is disposed, and a field that asks for focus every time it is composed
@@ -341,20 +374,24 @@ fun DetailScreen(
         searching = false
         query = ""
     }
-    // Back closes the search first — this handler is registered after the one
-    // that pops the page, so it is the one that answers while it's enabled.
-    BackHandler(enabled = searching) { closeSearch() }
+    val closeSelection = {
+        selecting = false
+        selectedVideoIds = emptySet()
+    }
+    // Back closes selection or search first — registered after page back handler.
+    BackHandler(enabled = selecting) { closeSelection() }
+    BackHandler(enabled = searching && !selecting) { closeSearch() }
 
-    // Each surviving row still knows where it sat in the full running order, so
-    // an album's track numbers stay the album's rather than becoming positions
-    // in the filtered list.
-    val matches = remember(songs, query) { songs.matching(query) }
-    // What a tap plays: the filtered set of tracks currently standing in the
-    // list. When no filter is active, matches contains the full running order
-    // and plays the complete release/playlist from the tapped position.
+    val baseMatches = remember(songs, query) { songs.matching(query) }
+    val matches = remember(baseMatches, downloadedOnly, savedDownloadIds) {
+        if (!downloadedOnly) baseMatches else baseMatches.filter { it.value.videoId in savedDownloadIds }
+    }
     val queue = remember(matches) { matches.map { it.value } }
     val suggested = remember(page.suggestedSongs, query) {
         page.suggestedSongs.matching(query).map { it.value }
+    }
+    val selectedSongs = remember(matches, songs, selectedVideoIds) {
+        songs.filter { it.videoId in selectedVideoIds }
     }
 
     // What marks a row as already downloaded, tinted from the sleeve like the
@@ -442,7 +479,10 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     // Both artist photos and release artwork run edge-to-edge up under
                     // the glass bar — the image is the top of the page, not a card on it.
-                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                    contentPadding = PaddingValues(
+                        bottom = contentPadding.calculateBottomPadding() +
+                            if (selecting && selectedSongs.isNotEmpty()) 96.dp else 0.dp,
+                    ),
                 ) {
             item(key = "header") {
                 if (isArtist) {
@@ -468,6 +508,8 @@ fun DetailScreen(
                         onMore = onMore,
                         onArtistClick = onArtistClick,
                         onToggleLibrary = onToggleLibrary,
+                        onSaveSharedPlaylist = onSaveSharedPlaylist,
+                        sharedPlaylistSaved = sharedPlaylistSaved,
                     )
                 }
             }
@@ -560,9 +602,53 @@ fun DetailScreen(
             }
             if (!isArtist) aboutItem()
 
+            if (!isArtist && (songs.isNotEmpty() || onAddSongsToPlaylist != null)) {
+                item(key = "detail-toolbar") {
+                    DetailQuickToolbar(
+                        hasSongs = songs.isNotEmpty(),
+                        selecting = selecting,
+                        selectedCount = selectedIdsCountOrZero(selectedVideoIds),
+                        allSelected = matches.isNotEmpty() && matches.all { it.value.videoId in selectedVideoIds },
+                        downloadedOnly = downloadedOnly,
+                        downloadedCount = songs.count { it.videoId in savedDownloadIds },
+                        showDownloadedFilter = downloadedTint != null && songs.isNotEmpty(),
+                        onToggleSelectMode = {
+                            if (selecting) {
+                                closeSelection()
+                            } else {
+                                selecting = true
+                            }
+                        },
+                        onSelectAllToggle = {
+                            val allIds = matches.map { it.value.videoId }.toSet()
+                            selectedVideoIds = if (allIds.isNotEmpty() && allIds.all { it in selectedVideoIds }) {
+                                selectedVideoIds - allIds
+                            } else {
+                                selectedVideoIds + allIds
+                            }
+                        },
+                        onToggleDownloadedOnly = { downloadedOnly = !downloadedOnly },
+                        onAddSongs = onAddSongsToPlaylist,
+                        palette = palette,
+                    )
+                }
+            }
+
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
-                is UiState.Error -> item { MessageState(state.message) }
+                is UiState.Error -> item {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        MessageState(state.message)
+                        if (onAddSongsToPlaylist != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = onAddSongsToPlaylist) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add songs to playlist")
+                            }
+                        }
+                    }
+                }
                 is UiState.Success -> if (isArtist) {
                     // An artist's full song list would bury the album shelves, so
                     // it pages sideways four at a time and stops at twenty.
@@ -607,7 +693,13 @@ fun DetailScreen(
                     val numbered = page.type == BrowseType.ALBUM
                     if (matches.isEmpty() && state.data.isNotEmpty()) {
                         item(key = "no-matches") {
-                            MessageState(stringResource(R.string.nothing_matches, query))
+                            MessageState(
+                                if (downloadedOnly && query.isBlank()) {
+                                    "No downloaded songs in this list yet."
+                                } else {
+                                    stringResource(R.string.nothing_matches, query)
+                                },
+                            )
                         }
                     }
                     itemsIndexed(
@@ -616,28 +708,93 @@ fun DetailScreen(
                     ) { position, entry ->
                         val song = entry.value
                         val isCurrent = song.isSameTrackAs(currentSong)
-                        SongRow(
-                            song = if (numbered) {
-                                song
+                        val isRowSelected = song.videoId in selectedVideoIds
+                        val toggleRowSelection = {
+                            selectedVideoIds = if (isRowSelected) {
+                                selectedVideoIds - song.videoId
                             } else {
-                                song.copy(thumbnailUrl = song.thumbnailUrl ?: page.thumbnailUrl)
-                            },
-                            onClick = {
-                                onSongClick(queue, position)
-                            },
-                            onLongPress = { onSongLongPress(song) },
-                            onSwipeToQueue = { onSongSwipe(song) },
-                            rowBackground = Color.Transparent,
-                            // The track's place on the release, not its place in
-                            // what the filter — or a sort — left standing.
-                            trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
-                            subtitleColor = palette.onBackgroundVariant,
-                            downloadedTint = downloadedTint,
-                            isCurrent = isCurrent,
-                            isPlaying = isCurrent && isPlaying,
-                            activeTint = palette.accent,
-                            searchPlayingStyle = true,
-                        )
+                                selectedVideoIds + song.videoId
+                            }
+                        }
+                        val rowBody: @Composable () -> Unit = {
+                            SongRow(
+                                song = if (numbered) {
+                                    song
+                                } else {
+                                    song.copy(thumbnailUrl = song.thumbnailUrl ?: page.thumbnailUrl)
+                                },
+                                onClick = {
+                                    if (selecting) {
+                                        toggleRowSelection()
+                                    } else {
+                                        onSongClick(queue, position)
+                                    }
+                                },
+                                onLongPress = {
+                                    if (selecting) {
+                                        toggleRowSelection()
+                                    } else {
+                                        onSongLongPress(song)
+                                    }
+                                },
+                                onSwipeToQueue = { if (!selecting) onSongSwipe(song) },
+                                rowBackground = Color.Transparent,
+                                // The track's place on the release, not its place in
+                                // what the filter — or a sort — left standing.
+                                trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
+                                subtitleColor = palette.onBackgroundVariant,
+                                downloadedTint = downloadedTint,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && isPlaying,
+                                activeTint = palette.accent,
+                                searchPlayingStyle = true,
+                            )
+                        }
+                        if (selecting) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isRowSelected) palette.accent.copy(alpha = 0.16f)
+                                        else Color.Transparent,
+                                    )
+                                    .clickable(onClick = toggleRowSelection),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 10.dp)
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isRowSelected) palette.accent
+                                            else Color.White.copy(alpha = 0.08f),
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isRowSelected) palette.accent else Color.White.copy(alpha = 0.24f),
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isRowSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = if (palette.accent.luminance() > 0.5f) Color.Black else Color.White,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    rowBody()
+                                }
+                            }
+                        } else {
+                            rowBody()
+                        }
                         if (position < matches.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(
@@ -712,6 +869,60 @@ fun DetailScreen(
             if (isArtist) aboutItem()
         }
 
+        AnimatedVisibility(
+            visible = selecting && selectedSongs.isNotEmpty(),
+            enter = fadeIn(tween(150)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(120)) + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    start = PAGE_GUTTER,
+                    end = PAGE_GUTTER,
+                    bottom = contentPadding.calculateBottomPadding() + 10.dp,
+                ),
+        ) {
+            BatchSelectionActionBar(
+                selectedCount = selectedSongs.size,
+                palette = palette,
+                onAddToPlaylist = onOpenBatchPlaylistPicker?.let { act ->
+                    {
+                        act(selectedSongs)
+                        closeSelection()
+                    }
+                },
+                onQueueNext = onQueueSelectedNext?.let { act ->
+                    {
+                        act(selectedSongs)
+                        closeSelection()
+                    }
+                },
+                onAddToQueue = onAddSelectedToQueue?.let { act ->
+                    {
+                        act(selectedSongs)
+                        closeSelection()
+                    }
+                },
+                onDownload = onDownloadSelected?.let { act ->
+                    {
+                        act(selectedSongs)
+                        closeSelection()
+                    }
+                },
+                onAddToJamRoom = onAddSelectedToJamRoom?.let { act ->
+                    {
+                        act(selectedSongs)
+                        closeSelection()
+                    }
+                },
+                onRemove = onRemoveSelectedFromPlaylist?.let { act ->
+                    {
+                        act(selectedSongs)
+                        closeSelection()
+                    }
+                },
+            )
+        }
+
     }
 } else {
     ArtistShelfGridPage(
@@ -748,6 +959,8 @@ private fun ReleaseHeader(
     onMore: ((List<Song>) -> Unit)?,
     onArtistClick: (String, String) -> Unit,
     onToggleLibrary: (() -> Unit)?,
+    onSaveSharedPlaylist: (() -> Unit)? = null,
+    sharedPlaylistSaved: Boolean = false,
 ) {
     val (credit, meta) = page.headerLines(trackCount, songs.playtime())
     // Every row on a release carries the same credit — see [pageCredit] — so
@@ -801,6 +1014,29 @@ private fun ReleaseHeader(
                         },
                 )
             }
+            // Shared / Creator attribution badge when present (e.g. from shared AuraMusic links or local playlists)
+            val sharedBy = page.sharedBy?.trim()?.takeIf { it.isNotEmpty() }
+            if (sharedBy != null) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(palette.accent.copy(alpha = 0.16f))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (page.browseId.startsWith("local:")) {
+                            "Curated by $sharedBy"
+                        } else {
+                            "Shared by $sharedBy"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             // Metadata (kind • year • count)
             if (meta.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))
@@ -851,6 +1087,20 @@ private fun ReleaseHeader(
                             palette = palette,
                             onClick = { onToggleLibrary?.invoke() },
                             haptic = if (library.saved) Haptic.ToggleOff else Haptic.ToggleOn,
+                            size = circleSize,
+                        )
+                    }
+                    if (library == null && onSaveSharedPlaylist != null) {
+                        CircleIconButton(
+                            icon = if (sharedPlaylistSaved) BitChordIcons.Check else BitChordIcons.Plus,
+                            contentDescription = if (sharedPlaylistSaved) {
+                                stringResource(R.string.remove_from_library)
+                            } else {
+                                stringResource(R.string.add_to_library)
+                            },
+                            palette = palette,
+                            onClick = { if (!sharedPlaylistSaved) onSaveSharedPlaylist() },
+                            haptic = Haptic.ToggleOn,
                             size = circleSize,
                         )
                     }
@@ -2009,5 +2259,245 @@ private fun List<Song>.playtime(): String? {
         minutes <= 0 -> null
         minutes < 60 -> stringResource(R.string.minutes_short, minutes.toInt())
         else -> stringResource(R.string.hours_minutes_short, (minutes / 60).toInt(), (minutes % 60).toInt())
+    }
+}
+
+private fun selectedIdsCountOrZero(ids: Set<String>) = ids.size
+
+@Composable
+private fun DetailQuickToolbar(
+    hasSongs: Boolean,
+    selecting: Boolean,
+    selectedCount: Int,
+    allSelected: Boolean,
+    downloadedOnly: Boolean,
+    downloadedCount: Int,
+    showDownloadedFilter: Boolean,
+    onToggleSelectMode: () -> Unit,
+    onSelectAllToggle: () -> Unit,
+    onToggleDownloadedOnly: () -> Unit,
+    onAddSongs: (() -> Unit)?,
+    palette: ArtworkPalette,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = HEADER_GUTTER, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (hasSongs) {
+            DetailToolbarPill(
+                icon = if (selecting) Icons.Rounded.Close else Icons.Rounded.CheckBox,
+                label = if (selecting) "Cancel ($selectedCount)" else "Select",
+                active = selecting,
+                palette = palette,
+                onClick = onToggleSelectMode,
+            )
+            if (selecting) {
+                DetailToolbarPill(
+                    icon = Icons.Rounded.SelectAll,
+                    label = if (allSelected) "Unselect all" else "Select all",
+                    active = allSelected,
+                    palette = palette,
+                    onClick = onSelectAllToggle,
+                )
+            }
+        }
+        if (onAddSongs != null && !selecting) {
+            DetailToolbarPill(
+                icon = Icons.Rounded.Add,
+                label = "Add songs",
+                active = true,
+                palette = palette,
+                onClick = onAddSongs,
+            )
+        }
+        if (showDownloadedFilter && !selecting) {
+            DetailToolbarPill(
+                icon = Icons.Rounded.DownloadDone,
+                label = if (downloadedCount > 0) "Downloaded ($downloadedCount)" else "Downloaded",
+                active = downloadedOnly,
+                palette = palette,
+                onClick = onToggleDownloadedOnly,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailToolbarPill(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    palette: ArtworkPalette,
+    onClick: () -> Unit,
+) {
+    val activeInk = if (palette.accent.luminance() > 0.5f) Color.Black else Color.White
+    val fallbackTint = if (active) palette.accent.copy(alpha = 0.28f) else palette.elevated.copy(alpha = 0.52f)
+    Box(
+        modifier = Modifier
+            .lightweightLiquidGlass(shape = CircleShape, fallbackColor = fallbackTint)
+            .then(
+                if (active) {
+                    Modifier.background(palette.accent.copy(alpha = 0.20f), CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) palette.accent else palette.onBackground,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = if (active) palette.accent else palette.onBackground,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatchSelectionActionBar(
+    selectedCount: Int,
+    palette: ArtworkPalette,
+    onAddToPlaylist: (() -> Unit)?,
+    onQueueNext: (() -> Unit)?,
+    onAddToQueue: (() -> Unit)?,
+    onDownload: (() -> Unit)?,
+    onAddToJamRoom: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+) {
+    val dockShape = CircleShape
+    val accentContent = if (palette.accent.luminance() > 0.5f) Color.Black else Color.White
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .lightweightLiquidGlass(
+                shape = dockShape,
+                fallbackColor = palette.elevated.copy(alpha = 0.92f),
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            onAddToPlaylist?.let {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.accent)
+                        .clickable(onClick = it)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            contentDescription = null,
+                            tint = accentContent,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = "Playlist ($selectedCount)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = accentContent,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            onQueueNext?.let {
+                BatchDockGlassButton(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    label = "Next",
+                    tint = palette.onBackground,
+                    onClick = it,
+                )
+            }
+            onAddToQueue?.let {
+                BatchDockGlassButton(
+                    icon = Icons.Rounded.Add,
+                    label = "Queue",
+                    tint = palette.onBackground,
+                    onClick = it,
+                )
+            }
+            onDownload?.let {
+                BatchDockGlassButton(
+                    icon = Icons.Rounded.Download,
+                    label = "Save",
+                    tint = palette.onBackground,
+                    onClick = it,
+                )
+            }
+            onAddToJamRoom?.let {
+                BatchDockGlassButton(
+                    icon = Icons.Rounded.Groups,
+                    label = "Room",
+                    tint = Color(0xFF10B981),
+                    onClick = it,
+                )
+            }
+            onRemove?.let {
+                BatchDockGlassButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    label = "Remove",
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = it,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchDockGlassButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = tint.copy(alpha = 0.88f),
+            maxLines = 1,
+        )
     }
 }
