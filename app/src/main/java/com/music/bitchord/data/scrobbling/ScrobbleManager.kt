@@ -43,6 +43,7 @@ class ScrobbleManager(
         if (useNowPlaying) {
             updateNowPlaying(song)
         }
+        flushPendingScrobbles()
     }
 
     fun onSongResume(song: Song) {
@@ -116,20 +117,53 @@ class ScrobbleManager(
 
     private fun scrobbleSong(song: Song, durationSeconds: Int) {
         val scrobbleArtist = song.artist.forScrobble()
+        val timestampSec = songStartedAt
         scope.launch {
             LastFM
                 .scrobble(
                     artist = scrobbleArtist,
                     track = song.title,
                     duration = durationSeconds,
-                    timestamp = songStartedAt,
+                    timestamp = timestampSec,
                     album = song.albumName,
                 ).onSuccess {
                     Log.d(TAG, "Scrobbled: ${song.title} by ${song.artist}")
+                    flushPendingScrobblesInternal(forceDue = true)
                 }.onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
-                    Log.e(TAG, "Failed to scrobble: ${song.title}", throwable)
+                    Log.e(TAG, "Failed to scrobble: ${song.title} (queued for retry)", throwable)
+                    PendingScrobbleQueue.enqueueLastFm(
+                        artist = scrobbleArtist,
+                        track = song.title,
+                        album = song.albumName,
+                        durationSeconds = durationSeconds,
+                        timestampSec = timestampSec,
+                    )
                 }
+        }
+    }
+
+    fun flushPendingScrobbles(forceDue: Boolean = false) {
+        scope.launch {
+            flushPendingScrobblesInternal(forceDue)
+        }
+    }
+
+    private suspend fun flushPendingScrobblesInternal(forceDue: Boolean) {
+        val summary = PendingScrobbleQueue.flushLastFm(forceDue = forceDue) { item ->
+            LastFM.scrobble(
+                artist = item.artist,
+                track = item.title,
+                duration = item.durationSeconds.takeIf { it > 0 },
+                timestamp = item.timestampSec,
+                album = item.album,
+            ).isSuccess
+        }
+        if (summary.succeeded > 0 || summary.dropped > 0) {
+            Log.d(
+                TAG,
+                "Offline Last.fm flush: sent=${summary.succeeded}, rescheduled=${summary.rescheduled}, dropped=${summary.dropped}",
+            )
         }
     }
 

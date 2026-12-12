@@ -516,6 +516,23 @@ object ListeningStats {
     }
 
     /**
+     * Computes consecutive listening-day streak metrics across all stored monthly buckets.
+     */
+    suspend fun streakSummary(): ListeningStreakSummary = withContext(Dispatchers.IO) {
+        flushAndAwait()
+        val currentMonthKey = synchronized(lock) { open?.key }
+        val openSnapshot = synchronized(lock) { open?.snapshot() }
+        val buckets = buildList {
+            openSnapshot?.let { add(it) }
+            val disk = writeLock.withLock {
+                months().filter { it.toString() != currentMonthKey }.mapNotNull { read(it.toString()) }
+            }
+            addAll(disk)
+        }
+        computeListeningStreak(buckets, LocalDate.now())
+    }
+
+    /**
      * The Replay for [period], merged off disk.
      *
      * Off the main thread and off the open bucket both: the months it needs are
@@ -1096,4 +1113,85 @@ data class ReplaySummary(
         .filter { it.value > 0 }
         .maxByOrNull { it.value }
         ?.index
+}
+
+/**
+ * Consecutive listening-day metrics derived purely from stored daily millisecond aggregates.
+ */
+data class ListeningStreakSummary(
+    val currentDays: Int = 0,
+    val longestDays: Int = 0,
+    val todayMinutes: Long = 0L,
+    val activeToday: Boolean = false,
+    /** Oldest-to-newest 7-day activity mask ending on `today`. */
+    val recentWeekMask: List<Boolean> = List(7) { false },
+    val totalActiveDays: Int = 0,
+)
+
+private const val STREAK_MIN_DAILY_MS = 30_000L
+
+/**
+ * Pure calculation for listening streaks across [buckets] anchored at [today].
+ * Preserves an unbroken streak from yesterday until today's listening begins so
+ * midnight does not erase an active streak before the first morning track.
+ */
+internal fun computeListeningStreak(
+    buckets: List<StoredBucket>,
+    today: LocalDate,
+): ListeningStreakSummary {
+    if (buckets.isEmpty()) return ListeningStreakSummary()
+    val dailyTotals = HashMap<LocalDate, Long>()
+    for (bucket in buckets) {
+        val ym = runCatching { YearMonth.parse(bucket.month) }.getOrNull() ?: continue
+        bucket.days.forEach { (dayOfMonth, ms) ->
+            if (ms <= 0L || dayOfMonth !in 1..ym.lengthOfMonth()) return@forEach
+            val date = ym.atDay(dayOfMonth)
+            dailyTotals[date] = (dailyTotals[date] ?: 0L) + ms
+        }
+    }
+    if (dailyTotals.isEmpty()) return ListeningStreakSummary()
+
+    val activeDates = dailyTotals.entries
+        .asSequence()
+        .filter { it.value >= STREAK_MIN_DAILY_MS }
+        .map { it.key }
+        .toHashSet()
+    val todayMs = dailyTotals[today] ?: 0L
+    val activeToday = today in activeDates
+
+    var currentStreak = 0
+    var cursor = when {
+        activeToday -> today
+        today.minusDays(1) in activeDates -> today.minusDays(1)
+        else -> null
+    }
+    while (cursor != null && cursor in activeDates) {
+        currentStreak++
+        cursor = cursor.minusDays(1)
+    }
+
+    var longestStreak = 0
+    if (activeDates.isNotEmpty()) {
+        val sorted = activeDates.sorted()
+        var run = 0
+        var prev: LocalDate? = null
+        for (d in sorted) {
+            run = if (prev != null && prev.plusDays(1) == d) run + 1 else 1
+            if (run > longestStreak) longestStreak = run
+            prev = d
+        }
+    }
+
+    val weekMask = (6 downTo 0).map { offset ->
+        today.minusDays(offset.toLong()) in activeDates
+    }
+
+    return ListeningStreakSummary(
+        currentDays = currentStreak,
+        longestDays = maxOf(longestStreak, currentStreak),
+        todayMinutes = todayMs / 60_000L,
+        activeToday = activeToday,
+        recentWeekMask = weekMask,
+        totalActiveDays = activeDates.size,
+    )
 }

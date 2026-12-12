@@ -5,6 +5,7 @@ import android.net.Uri
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -70,6 +71,7 @@ object Backup {
                     PrefValue.of(value)?.let { key to it }
                 }.toMap(),
                 listening = buckets,
+                localPlaylistsJson = LocalPlaylistStore.exportJson(),
             )
             val text = json.encodeToString(BackupFile.serializer(), file)
             context.contentResolver.openOutputStream(target, "wt")
@@ -105,11 +107,16 @@ object Backup {
             // Shares AppSettings' preference file, so it has already been
             // overwritten by the line above — it just doesn't know yet.
             SearchHistory.reload()
+            val restoredLocalPlaylists = file.localPlaylistsJson
+                ?.takeIf { it.isNotBlank() }
+                ?.let(LocalPlaylistStore::importMergeJson)
+                ?: 0
             Summary(
                 months = file.listening.size,
                 settings = file.settings.size,
                 from = file.versionName,
                 at = file.exportedAt,
+                localPlaylists = restoredLocalPlaylists,
             )
         }
     }
@@ -120,6 +127,7 @@ object Backup {
         val settings: Int,
         val from: String,
         val at: String,
+        val localPlaylists: Int = 0,
     )
 
     private const val APP_TAG = "bitchord"
@@ -129,7 +137,7 @@ object Backup {
      * from a *newer* schema is refused rather than partially read; one from an
      * older schema is read as-is, since every field has a default.
      */
-    private const val SCHEMA_VERSION = 1
+    private const val SCHEMA_VERSION = 2
 
     @Serializable
     data class BackupFile(
@@ -140,6 +148,7 @@ object Backup {
         val exportedAt: String = "",
         val settings: Map<String, PrefValue> = emptyMap(),
         val listening: List<StoredBucket> = emptyList(),
+        val localPlaylistsJson: String? = null,
     )
 
     /** One preference, with the type it has to be restored as. */

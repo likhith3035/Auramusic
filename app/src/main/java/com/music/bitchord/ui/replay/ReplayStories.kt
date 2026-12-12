@@ -30,6 +30,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.Icon
@@ -124,6 +126,8 @@ fun ReplayStories(
      * was two cards further on than the one on screen.
      */
     paused: Boolean = false,
+    soundtrackMuted: Boolean = false,
+    onToggleSoundtrackMute: (() -> Unit)? = null,
 ) {
     // A category with nothing in it has no card: an empty page in the middle of
     // a story reads as the app having lost something.
@@ -240,6 +244,8 @@ fun ReplayStories(
                 palette = palette,
                 artwork = artwork,
                 page = page,
+                soundtrackMuted = soundtrackMuted,
+                onToggleSoundtrackMute = onToggleSoundtrackMute,
             )
         }
     }
@@ -289,6 +295,8 @@ private fun Stage(
     palette: MeshPalette,
     artwork: String?,
     page: ReplayStoryPage,
+    soundtrackMuted: Boolean = false,
+    onToggleSoundtrackMute: (() -> Unit)? = null,
 ) {
     Box(
         Modifier
@@ -350,6 +358,8 @@ private fun Stage(
             current = current,
             progress = progress.value,
             onClose = onClose,
+            soundtrackMuted = soundtrackMuted,
+            onToggleSoundtrackMute = onToggleSoundtrackMute,
         )
     }
 }
@@ -369,9 +379,43 @@ private fun StoryChrome(
     current: Int,
     progress: Float,
     onClose: () -> Unit,
+    soundtrackMuted: Boolean = false,
+    onToggleSoundtrackMute: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onToggleSoundtrackMute != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .clickable(onClick = onToggleSoundtrackMute)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = if (soundtrackMuted) {
+                            Icons.AutoMirrored.Rounded.VolumeOff
+                        } else {
+                            Icons.AutoMirrored.Rounded.VolumeUp
+                        },
+                        contentDescription = if (soundtrackMuted) "Unmute soundtrack" else "Mute soundtrack",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (soundtrackMuted) "Muted" else "Soundtrack",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.W600,
+                        color = Color.White,
+                    )
+                }
+            }
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.close_replay),

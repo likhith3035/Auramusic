@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.replay
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.music.bitchord.data.spotify.LocalPlaylistStore
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -53,7 +63,10 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import androidx.compose.material.icons.rounded.Badge
 import com.music.bitchord.data.stats.ArtistFacts
+import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.ListeningStreakSummary
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.ReplaySummary
 import com.music.bitchord.ui.components.PAGE_GUTTER
@@ -106,6 +119,8 @@ fun ReplayScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     landingPage: ReplayStoryPage = ReplayStoryPage.INTRO,
+    onPlayAll: (() -> Unit)? = null,
+    onSavePlaylist: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val summary = state.summary
@@ -113,8 +128,15 @@ fun ReplayScreen(
     val palette = rememberArtworkColors(leadArtwork)
     val topSongs = stringResource(R.string.top_songs)
     val topArtists = stringResource(R.string.top_artists)
+    var showMilestoneSheet by remember { mutableStateOf(false) }
+    var showPassportSheet by remember { mutableStateOf(false) }
+    var streakSummary by remember { mutableStateOf<ListeningStreakSummary?>(null) }
     val topAlbums = stringResource(R.string.top_albums)
     val topGenres = stringResource(R.string.top_genres)
+
+    LaunchedEffect(summary, state.period) {
+        streakSummary = runCatching { ListeningStats.streakSummary() }.getOrNull()
+    }
 
     // Library cards open this same page, but category cards should land on the
     // corresponding chart rather than making the user find it again. Wait for
@@ -179,9 +201,28 @@ fun ReplayScreen(
                             onCardClick = onOpenStory,
                         )
                     }
+                    streakSummary?.let { streak ->
+                        item("streak") {
+                            StreakPulseBanner(
+                                streak = streak,
+                                dark = dark,
+                                onOpenPassport = { showPassportSheet = true },
+                            )
+                        }
+                    }
                     item("open") {
-                        ReplayActionRow(BitChordIcons.Play, stringResource(R.string.play_your_replay), dark) {
-                            onOpenStory(ReplayStoryPage.INTRO)
+                        Column {
+                            ReplayActionRow(BitChordIcons.Play, stringResource(R.string.play_your_replay), dark) {
+                                onOpenStory(ReplayStoryPage.INTRO)
+                            }
+                            if (summary.songs.isNotEmpty() && (onPlayAll != null || onSavePlaylist != null)) {
+                                ReplayQuickActionsRow(
+                                    topCount = minOf(25, summary.songs.size),
+                                    dark = dark,
+                                    onPlayAll = onPlayAll,
+                                    onSavePlaylist = onSavePlaylist,
+                                )
+                            }
                         }
                     }
 
@@ -242,10 +283,39 @@ fun ReplayScreen(
                             onShare,
                         )
                     }
+                    item("passport") {
+                        ReplayActionRow(
+                            Icons.Rounded.Badge,
+                            "Listener Passport",
+                            dark,
+                        ) { showPassportSheet = true }
+                    }
+                    item("milestones") {
+                        ReplayActionRow(
+                            Icons.Rounded.AutoAwesome,
+                            "Milestone Stones",
+                            dark,
+                        ) { showMilestoneSheet = true }
+                    }
                 }
             }
         }
 
+    }
+    if (showPassportSheet && summary != null && !summary.isEmpty) {
+        MusicDnaPassportSheet(
+            summary = summary,
+            streak = streakSummary,
+            holderName = holder,
+            onDismiss = { showPassportSheet = false },
+        )
+    }
+    if (showMilestoneSheet && summary != null && !summary.isEmpty) {
+        PersonalMilestoneSheet(
+            summary = summary,
+            holderName = holder,
+            onDismiss = { showMilestoneSheet = false },
+        )
     }
 }
 
@@ -368,6 +438,98 @@ private fun replayChartIndex(summary: ReplaySummary, page: ReplayStoryPage): Int
         ReplayStoryPage.ALBUMS -> 3 + span(songs) + span(artists)
         else -> 0
     }
+}
+
+@Composable
+private fun ReplayQuickActionsRow(
+    topCount: Int,
+    dark: Boolean,
+    onPlayAll: (() -> Unit)?,
+    onSavePlaylist: (() -> Unit)?,
+) {
+    val textColor = if (dark) Color.White else Color.Black
+    var savedRecently by remember { mutableStateOf(false) }
+    LaunchedEffect(savedRecently) {
+        if (savedRecently) {
+            delay(2500L)
+            savedRecently = false
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = PAGE_GUTTER + 4.dp, end = PAGE_GUTTER + 4.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (onPlayAll != null) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(textColor.copy(alpha = 0.10f))
+                    .clickable(onClick = onPlayAll)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = BitChordIcons.Play,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Play Top $topCount",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.W600,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onSavePlaylist != null) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(textColor.copy(alpha = 0.10f))
+                    .clickable {
+                        savedRecently = true
+                        onSavePlaylist()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = if (savedRecently) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (savedRecently) "Saved!" else "Save Top $topCount",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.W600,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+internal fun saveReplayTopPlaylist(context: Context, summary: ReplaySummary): Boolean {
+    val topSongs = summary.songs.take(25).map { it.song }
+    if (topSongs.isEmpty()) return false
+    val title = "Replay · ${summary.localizedLabel(context)} Top ${topSongs.size}"
+    LocalPlaylistStore.savePlaylist(title = title, songs = topSongs)
+    Toast.makeText(context, "Saved \"$title\" to Library", Toast.LENGTH_SHORT).show()
+    return true
 }
 
 /**
