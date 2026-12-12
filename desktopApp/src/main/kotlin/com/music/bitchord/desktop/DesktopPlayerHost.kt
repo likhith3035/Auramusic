@@ -227,6 +227,7 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val spotifyCanvasAutoHide = MutableStateFlow(true)
     override val syncedLyrics = MutableStateFlow(true)
     override val translationLanguage = MutableStateFlow("")
+    override val bilingualLyrics = MutableStateFlow(persistence.boolean("bilingual_lyrics", false))
     override val versionAlignmentInProgress = MutableStateFlow(false)
     val persistenceInstance by lazy { persistence }
     override val playbackSpeed = MutableStateFlow(
@@ -242,6 +243,11 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override fun setLastPlayerScreen(value: LastPlayerScreen) {
         lastPlayerScreen.value = value
         persistence.saveString(KEY_LAST_SCREEN, value.name)
+    }
+
+    override fun setBilingualLyrics(value: Boolean) {
+        bilingualLyrics.value = value
+        persistence.saveBoolean("bilingual_lyrics", value)
     }
 
     override fun setLyricsOffsetMs(value: Int) {

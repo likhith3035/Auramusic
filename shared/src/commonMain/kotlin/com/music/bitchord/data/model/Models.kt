@@ -654,6 +654,8 @@ data class DetailPage(
      * fetched with a session; see [SubscriptionState].
      */
     val subscription: SubscriptionState? = null,
+    /** Attribution shown when opened from a shared link or created locally with an owner credit. */
+    val sharedBy: String? = null,
 )
 
 /**

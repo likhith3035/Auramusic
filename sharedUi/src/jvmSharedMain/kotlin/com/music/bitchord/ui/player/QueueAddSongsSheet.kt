@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.link.ResolvedYouTubeLink
+import com.music.bitchord.data.link.YouTubeLinkParser
+import com.music.bitchord.data.link.YouTubeLinkResolver
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
@@ -81,10 +86,15 @@ fun QueueAddSongsSheet(
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
 
     var query by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var resolvedLinkHeader by remember { mutableStateOf<String?>(null) }
+    var resolvedCollection by remember { mutableStateOf<ResolvedYouTubeLink.Collection?>(null) }
+    var linkError by remember { mutableStateOf<String?>(null) }
     val addedVideoIds = remember { mutableStateListOf<String>() }
 
     val suggestionChips = remember {
@@ -95,9 +105,12 @@ fun QueueAddSongsSheet(
 
     fun executeSearch(searchQuery: String) {
         val q = searchQuery.trim()
+        searchJob?.cancel()
+        linkError = null
+
         if (q.isBlank()) {
-            // Default to top hits so the user always has music to pick
-            searchJob?.cancel()
+            resolvedLinkHeader = null
+            resolvedCollection = null
             searchJob = scope.launch {
                 isLoading = true
                 val res = YtMusicRepository.search("Top Hits", SearchFilter.SONGS)
@@ -116,7 +129,53 @@ fun QueueAddSongsSheet(
             return
         }
 
-        searchJob?.cancel()
+        val parsedLink = YouTubeLinkParser.parse(q)
+        if (parsedLink != null) {
+            resolvedLinkHeader = "Resolving Link…"
+            resolvedCollection = null
+            results = emptyList()
+            searchJob = scope.launch {
+                isLoading = true
+                delay(80)
+                val resolvedResult = YouTubeLinkResolver.resolve(parsedLink)
+                resolvedResult.onSuccess { resolved ->
+                    when (resolved) {
+                        is ResolvedYouTubeLink.Track -> {
+                            resolvedCollection = null
+                            resolvedLinkHeader = when {
+                                resolved.isLive -> "YouTube Live Stream"
+                                resolved.isShort -> "YouTube Short"
+                                else -> "YouTube Link Match"
+                            }
+                            results = listOf(resolved.videoSong)
+                            if (!resolved.isLive && !resolved.isShort) {
+                                val studio = runCatching {
+                                    YouTubeLinkResolver.findStudioMatch(resolved)
+                                }.getOrNull()
+                                if (studio != null && studio.videoId != resolved.videoSong.videoId) {
+                                    results = listOf(studio, resolved.videoSong)
+                                }
+                            }
+                        }
+                        is ResolvedYouTubeLink.Collection -> {
+                            resolvedCollection = resolved
+                            resolvedLinkHeader = "${resolved.title} (${resolved.songs.size})"
+                            results = resolved.songs
+                        }
+                    }
+                }.onFailure {
+                    resolvedLinkHeader = "YouTube Link"
+                    resolvedCollection = null
+                    results = emptyList()
+                    linkError = "Couldn't load that YouTube link — check it's public or search by song name."
+                }
+                isLoading = false
+            }
+            return
+        }
+
+        resolvedLinkHeader = null
+        resolvedCollection = null
         searchJob = scope.launch {
             isLoading = true
             delay(280) // Debounce
@@ -166,9 +225,11 @@ fun QueueAddSongsSheet(
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search songs or artists...",
+                        text = "Search songs or paste YouTube link...",
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                         color = Color.White.copy(alpha = 0.40f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 BasicTextField(
@@ -192,7 +253,40 @@ fun QueueAddSongsSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (query.isNotEmpty()) {
+            if (query.isEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable {
+                            @Suppress("DEPRECATION")
+                            val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                            if (pasted.isNotEmpty()) {
+                                focusManager.clearFocus()
+                                query = pasted
+                                executeSearch(pasted)
+                            }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentPaste,
+                        contentDescription = "Paste",
+                        tint = Color(0xFF00D2FF),
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "Paste",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                }
+            } else {
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
@@ -262,15 +356,59 @@ fun QueueAddSongsSheet(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = if (query.isBlank()) "Recommended to Queue" else "Search Results",
+                text = when {
+                    resolvedLinkHeader != null -> resolvedLinkHeader!!
+                    query.isBlank() -> "Recommended to Queue"
+                    else -> "Search Results"
+                },
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.65f),
                 ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (resolvedCollection != null && results.isNotEmpty() && !isLoading) {
+                val shownSongs = results.take(40)
+                val allAdded = shownSongs.all { addedVideoIds.contains(it.videoId) }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(
+                            if (allAdded) Color(0xFF00D2FF).copy(alpha = 0.22f)
+                            else Color(0xFF00D2FF).copy(alpha = 0.16f),
+                        )
+                        .border(
+                            1.dp,
+                            Color(0xFF00D2FF).copy(alpha = if (allAdded) 0.85f else 0.55f),
+                            RoundedCornerShape(percent = 50),
+                        )
+                        .clickable {
+                            if (!allAdded) {
+                                haptics.play(Haptic.Tap)
+                                shownSongs.forEach { song ->
+                                    if (!addedVideoIds.contains(song.videoId)) {
+                                        addedVideoIds.add(song.videoId)
+                                        onAddToQueue(song)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (allAdded) "Added All ✓" else "+ Add All (${shownSongs.size})",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Color(0xFF00D2FF),
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+            }
             if (isLoading) {
                 CircularProgressIndicator(
                     color = Color(0xFF00D2FF),
@@ -291,17 +429,22 @@ fun QueueAddSongsSheet(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (query.isBlank()) "Loading suggestions..." else "No songs found for '$query'",
+                    text = when {
+                        linkError != null -> linkError!!
+                        query.isBlank() -> "Loading suggestions..."
+                        else -> "No songs found for '$query'"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.45f),
                 )
             }
         } else {
+            val displayLimit = if (resolvedCollection != null) 40 else 15
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                results.take(15).forEach { song ->
+                results.take(displayLimit).forEach { song ->
                     val isAdded = addedVideoIds.contains(song.videoId)
                     QueueAddSongRow(
                         song = song,

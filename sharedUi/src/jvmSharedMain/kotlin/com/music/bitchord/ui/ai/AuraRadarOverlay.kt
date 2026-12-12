@@ -123,6 +123,7 @@ fun AuraRadarOverlay(
     onClose: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onQueueSong: (Song) -> Unit,
+    autoStart: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(AuraRadarTab.AMBIENT_RADAR) }
@@ -186,13 +187,18 @@ fun AuraRadarOverlay(
 
     /**
      * Start ambient listening. durationMs controls how long we capture audio.
-     * First attempt = 8 seconds. Retry = 12 seconds for better coverage.
+     * Fast first pass = 5.5s like Shazam / YT Song Search; retries extend to 9s / 12s.
      */
-    fun startAmbientListening(durationMs: Long = 8000L) {
+    fun startAmbientListening(durationMs: Long = 5500L) {
         ambientState = AuraRadarState.LISTENING
         ambientResult = null
         ambientTranscript = ""
-        ambientStatusMessage = if (durationMs > 8000L) "Extended listening (${durationMs / 1000}s)..." else "Listening for ${durationMs / 1000} seconds..."
+        val secsLabel = ((durationMs + 500L) / 1000L).coerceAtLeast(5L)
+        ambientStatusMessage = if (durationMs > 6000L) {
+            "Extended listening (${secsLabel}s)..."
+        } else {
+            "Listening for song (${secsLabel}s)..."
+        }
         recordingProgress = 0f
 
         scope.launch {
@@ -219,7 +225,7 @@ fun AuraRadarOverlay(
                 recordingProgress = 1f
             }
 
-            ambientStatusMessage = "Hold phone near the speaker..."
+            ambientStatusMessage = "Hold phone near speaker, sing, or hum..."
             val audioBytes = audioRecorder.recordSample(durationMs = durationMs)
             progressJob.cancel()
             recordingProgress = 1f
@@ -227,6 +233,13 @@ fun AuraRadarOverlay(
             if (audioBytes == null || audioBytes.isEmpty()) {
                 ambientState = AuraRadarState.NOT_FOUND
                 ambientStatusMessage = "No audio captured. Check microphone access."
+                return@launch
+            }
+
+            if (AuraRadarService.analyzeSignalPeak(audioBytes) < 0.004f) {
+                ambientState = AuraRadarState.NOT_FOUND
+                ambientStatusMessage = "Almost silent — move closer to speaker, sing louder, or try Search by Lyrics."
+                lyricPreFill = ""
                 return@launch
             }
 
@@ -259,6 +272,12 @@ fun AuraRadarOverlay(
                 // Pre-fill lyric search with the transcript so user can correct spelling
                 lyricPreFill = transcribedText
             }
+        }
+    }
+
+    LaunchedEffect(autoStart) {
+        if (autoStart && ambientState == AuraRadarState.IDLE) {
+            startAmbientListening(durationMs = 5500L)
         }
     }
 
@@ -453,12 +472,12 @@ fun AuraRadarOverlay(
                         alpha2 = alpha2,
                         onTapToListen = {
                             retryCount = 0
-                            startAmbientListening(durationMs = 8000L)
+                            startAmbientListening(durationMs = 5500L)
                         },
                         onRetry = {
                             retryCount++
                             // Extended duration on retry
-                            startAmbientListening(durationMs = if (retryCount >= 2) 12000L else 8000L)
+                            startAmbientListening(durationMs = if (retryCount >= 2) 12000L else 9000L)
                         },
                         onSwitchToLyrics = { selectedTab = AuraRadarTab.LYRIC_SEARCH },
                         onPlaySong = onPlaySong,
@@ -563,7 +582,7 @@ private fun AmbientRadarContent(
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Records 8 seconds of audio for best accuracy.",
+                    text = "Quick 5.5s scan with automatic extended retry.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     textAlign = TextAlign.Center,

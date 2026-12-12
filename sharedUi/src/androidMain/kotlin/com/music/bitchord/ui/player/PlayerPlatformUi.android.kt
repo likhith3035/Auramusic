@@ -34,9 +34,11 @@ internal actual fun KeepScreenOn(enabled: Boolean) {
 @Composable
 internal actual fun appLanguageTag(): String {
     val context = LocalContext.current
-    return AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
+    val configLocale = context.resources.configuration.locales.get(0)?.toLanguageTag()
         ?.takeIf { it.isNotBlank() }
-        ?: context.resources.configuration.locales.get(0).toLanguageTag()
+    val appCompatLocale = AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
+        ?.takeIf { it.isNotBlank() }
+    return configLocale ?: appCompatLocale ?: java.util.Locale.getDefault().toLanguageTag()
 }
 
 /**

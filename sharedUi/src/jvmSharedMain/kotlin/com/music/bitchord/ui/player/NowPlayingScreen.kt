@@ -58,6 +58,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -82,6 +84,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.FastForward
@@ -91,6 +94,7 @@ import androidx.compose.material.icons.rounded.Close
 import com.music.bitchord.data.dj.DjBridge
 import com.music.bitchord.data.dj.DjSessionState
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -137,6 +141,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
@@ -161,6 +166,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -168,6 +174,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.components.ExplicitBadge
 import com.music.bitchord.ui.components.menuAnchor
@@ -700,6 +707,18 @@ private fun SlidingPlayerDeck(
  * glyphs, a volume capsule flanked by speaker icons, and lyrics / AirPlay /
  * queue along the bottom.
  */
+enum class PlayerPanelRequestKind {
+    LYRICS,
+    QUEUE,
+    SLEEP_TIMER,
+    DJ_MODE,
+}
+
+data class PlayerPanelRequest(
+    val id: Int,
+    val kind: PlayerPanelRequestKind,
+)
+
 @Composable
 @OptIn(ExperimentalHazeApi::class, ExperimentalHazeMaterialsApi::class)
 fun NowPlayingScreen(
@@ -773,6 +792,7 @@ fun NowPlayingScreen(
     onClearQueue: () -> Unit,
     onAddToQueue: ((Song) -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
+    onRemoveDownload: (() -> Unit)? = null,
     onOpenMenu: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     /**
@@ -820,6 +840,11 @@ fun NowPlayingScreen(
      * rather than a still of it.
      */
     onLiveCanvasChanged: (Boolean) -> Unit = {},
+    onVoiceCommand: (() -> Unit)? = null,
+    voiceListening: Boolean = false,
+    onShareSong: ((Song, Long) -> Unit)? = null,
+    onSaveQueueAsPlaylist: ((title: String, songs: List<Song>, andShare: Boolean) -> Unit)? = null,
+    panelRequest: PlayerPanelRequest? = null,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -866,6 +891,14 @@ fun NowPlayingScreen(
     var showAddSongs by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showDjDecks by remember { mutableStateOf(false) }
+    var showQuickTilesCustomizer by remember { mutableStateOf(false) }
+    var showRemoveDownloadConfirm by remember { mutableStateOf(false) }
+    var showSaveQueueDialog by remember { mutableStateOf(false) }
+    var doubleTapHeartTick by remember { mutableIntStateOf(0) }
+    var doubleTapHeartLiked by remember { mutableStateOf(true) }
+    val quickTiles by PlayerSettings.playerQuickTiles.collectAsStateWithLifecycle()
+    val quickTilesVisibleCount by PlayerSettings.playerQuickTilesVisibleCount.collectAsStateWithLifecycle()
+    val quickTileIcons by PlayerSettings.playerQuickTileIcons.collectAsStateWithLifecycle()
     val sleepTimerStatus by SmartSleepTimer.status.collectAsStateWithLifecycle()
     val sleepTimerMode by SmartSleepTimer.mode.collectAsStateWithLifecycle()
     val sleepTimerRemainingSongs by SmartSleepTimer.remainingSongs.collectAsStateWithLifecycle()
@@ -1077,6 +1110,15 @@ fun NowPlayingScreen(
         queueOpen = opening
         if (opening) closeLyrics()
     }
+    LaunchedEffect(panelRequest?.id) {
+        val request = panelRequest ?: return@LaunchedEffect
+        when (request.kind) {
+            PlayerPanelRequestKind.LYRICS -> openLyrics()
+            PlayerPanelRequestKind.QUEUE -> if (!queueOpen) toggleQueue()
+            PlayerPanelRequestKind.SLEEP_TIMER -> showSleepTimerSheet = true
+            PlayerPanelRequestKind.DJ_MODE -> showDjDecks = true
+        }
+    }
     val lyricsLoadingLines = stringArrayResource(Res.array.lyrics_loading_lines)
     val lyricsLoadingText = remember(song.videoId) { lyricsLoadingLines.random() }
     val lyricsTranslation = rememberLyricsTranslation(
@@ -1171,6 +1213,8 @@ fun NowPlayingScreen(
     PlayerBackHandler(enabled = showLyricsProviders) { showLyricsProviders = false }
     PlayerBackHandler(enabled = showAddSongs) { showAddSongs = false }
     PlayerBackHandler(enabled = showSleepTimerSheet) { showSleepTimerSheet = false }
+    PlayerBackHandler(enabled = showRemoveDownloadConfirm) { showRemoveDownloadConfirm = false }
+    PlayerBackHandler(enabled = showSaveQueueDialog) { showSaveQueueDialog = false }
     PlayerBackHandler(enabled = showDjDecks) {
         showDjDecks = false
         DjBridge.current.exitDjMode()
@@ -1358,6 +1402,16 @@ fun NowPlayingScreen(
         }
     }
     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
+    val liveVisualizerEnabled by PlayerSettings.liveVisualizerEnabled.collectAsStateWithLifecycle()
+    val visualizerBands by PlayerSettings.visualizerBands.collectAsStateWithLifecycle()
+    val showNerdStatsSetting by PlayerSettings.showNerdStats.collectAsStateWithLifecycle()
+    val playerAccentColor = artworkTint
+
+    LaunchedEffect(liveVisualizerEnabled, isPlaying, collapsePastHalf, lyricsOpen, queueOpen) {
+        PlayerSettings.setLiveVisualizerActive(
+            liveVisualizerEnabled && isPlaying && !collapsePastHalf && !(lyricsOpen || queueOpen),
+        )
+    }
     // Full-bleed is a phone idiom. What the width has to rule out is a player
     // running a foot wider than the column of controls under it — edge to edge
     // meaning "a picture, and separately some controls" rather than "the
@@ -1655,11 +1709,14 @@ fun NowPlayingScreen(
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
         )
-        // Keep the current output caption visible in every state.
-        Spacer(Modifier.height(18.dp))
+        // Keep the current output caption visible in every state without clipping the pill.
+        Spacer(Modifier.height(14.dp))
         Box(
-            modifier = Modifier.fillMaxWidth().height(20.dp),
-            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .heightIn(min = 28.dp),
+            contentAlignment = Alignment.Center,
         ) {
             OutputCaption(
                 accountName = accountName,
@@ -1702,7 +1759,7 @@ fun NowPlayingScreen(
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "CELLULAR DETECTED",
+                            text = stringResource(Res.string.cellular_detected),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1711,7 +1768,7 @@ fun NowPlayingScreen(
                             ),
                         )
                         Text(
-                            text = "Switched to Studio Audio (Saved ~40 MB)",
+                            text = stringResource(Res.string.cellular_switched_studio_audio),
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1731,7 +1788,7 @@ fun NowPlayingScreen(
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = "WATCH ANYWAY",
+                            text = stringResource(Res.string.watch_anyway),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1845,7 +1902,217 @@ fun NowPlayingScreen(
                     showDjDecks = false
                     DjBridge.current.exitDjMode()
                 },
+                onShareDeckSong = onShareSong,
             )
+        }
+        if (showQuickTilesCustomizer) {
+            QuickTilesCustomizerDialog(
+                activeTiles = quickTiles,
+                visibleCount = quickTilesVisibleCount,
+                iconOverrides = quickTileIcons,
+                onUpdateTiles = { PlayerSettings.setPlayerQuickTiles(it) },
+                onUpdateVisibleCount = { PlayerSettings.setPlayerQuickTilesVisibleCount(it) },
+                onUpdateTileIcon = { tile, variant -> PlayerSettings.setPlayerQuickTileIcon(tile, variant) },
+                onReset = { PlayerSettings.resetPlayerQuickTiles() },
+                onDismiss = { showQuickTilesCustomizer = false },
+            )
+        }
+        if (showRemoveDownloadConfirm) {
+            Dialog(onDismissRequest = { showRemoveDownloadConfirm = false }) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 360.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF121319),
+                    contentColor = Color.White,
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DownloadDone,
+                                contentDescription = null,
+                                tint = Color(0xFF4ADE80),
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                text = stringResource(Res.string.saved_offline),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.80f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .clickable { showRemoveDownloadConfirm = false }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.keep_offline),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFFF4D67).copy(alpha = 0.22f))
+                                    .border(0.75.dp, Color(0xFFFF4D67).copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptics.play(Haptic.Select)
+                                        showRemoveDownloadConfirm = false
+                                        onRemoveDownload?.invoke()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.remove_download),
+                                    color = Color(0xFFFF8FA0),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showSaveQueueDialog) {
+            var playlistTitle by remember(song.videoId, queue.size) {
+                mutableStateOf("${song.title.take(36)} Mix")
+            }
+            Dialog(onDismissRequest = { showSaveQueueDialog = false }) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 380.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF121319),
+                    contentColor = Color.White,
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Save Queue as Playlist",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${queue.size} tracks in current queue",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.62f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            BasicTextField(
+                                value = playlistTitle,
+                                onValueChange = { if (it.length <= 64) playlistTitle = it },
+                                singleLine = true,
+                                cursorBrush = SolidColor(Color(0xFF00E5FF)),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                                decorationBox = { inner ->
+                                    if (playlistTitle.isEmpty()) {
+                                        Text(
+                                            text = "Playlist name",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White.copy(alpha = 0.45f),
+                                        )
+                                    }
+                                    inner()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .clickable { showSaveQueueDialog = false }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.cancel),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .clickable {
+                                        val clean = playlistTitle.trim().ifEmpty { "Saved Queue" }
+                                        haptics.play(Haptic.Select)
+                                        showSaveQueueDialog = false
+                                        onSaveQueueAsPlaylist?.invoke(clean, queue, false)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = "Save",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF00E5FF))
+                                    .clickable {
+                                        val clean = playlistTitle.trim().ifEmpty { "Saved Queue" }
+                                        haptics.play(Haptic.Select)
+                                        showSaveQueueDialog = false
+                                        onSaveQueueAsPlaylist?.invoke(clean, queue, true)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = "Save & Share",
+                                    color = Color.Black,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (showAudioPipeline) {
             AudioPipelineDialog(
@@ -2302,6 +2569,20 @@ fun NowPlayingScreen(
                         ) {
                             // The stats belong to the player, not to the sleeve, so
                             // they leave it along with the rest of the player.
+                            if (liveVisualizerEnabled && !panelOpen) {
+                                LiveDotMatrixSpectrum(
+                                    bands = visualizerBands,
+                                    songKey = song.videoId,
+                                    isPlaying = isPlaying,
+                                    accentColor = playerAccentColor,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(
+                                            bottom = if (showNerdStatsSetting) 38.dp else 12.dp,
+                                        )
+                                        .graphicsLayer { alpha = dockFade() },
+                                )
+                            }
                             SleeveNerdStats(
                                 song = song,
                                 modifier = Modifier
@@ -2342,6 +2623,11 @@ fun NowPlayingScreen(
                                         lyricsUnavailable = lyricsUnavailable,
                                         loadingText = lyricsLoadingText,
                                         onClick = openLyrics,
+                                        subLines = if (lyricsTranslation.bilingualEnabled && lyricsTranslation.showingTranslation) {
+                                            lyricsTranslation.subLines
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
                             } else {
@@ -2423,6 +2709,14 @@ fun NowPlayingScreen(
                                     onClick = lyricsTranslation.toggleRomanization,
                                 )
                             },
+                            bilingualToggle = {
+                                BilingualToggleButton(
+                                    bilingualEnabled = lyricsTranslation.bilingualEnabled,
+                                    loading = lyricsTranslation.translationState is LyricsTranslationUiState.Loading,
+                                    enabled = !lyrics.isNullOrEmpty(),
+                                    onClick = lyricsTranslation.toggleBilingual,
+                                )
+                            },
                             translationToggle = {
                                 TranslationToggleButton(
                                     state = lyricsTranslation.translationState,
@@ -2476,6 +2770,7 @@ fun NowPlayingScreen(
                             onRemove = onRemoveFromQueue,
                             onMove = onMoveInQueue,
                             onClear = onClearQueue,
+                            onSaveQueueAsPlaylist = onSaveQueueAsPlaylist?.let { { showSaveQueueDialog = true } },
                             onDragActiveChange = onQueueDragActiveChange,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -3610,15 +3905,85 @@ fun NowPlayingScreen(
                                             closeLyrics()
                                         }
                                     } else {
-                                        Modifier
+                                        Modifier.pointerInput(song.videoId, likeStatus, controlsLocked, spotifyCanvasPresentation) {
+                                            detectTapGestures(
+                                                onTap = if (spotifyCanvasPresentation) {
+                                                    { spotifyCanvasControlsOpen = !spotifyCanvasControlsOpen }
+                                                } else {
+                                                    null
+                                                },
+                                                onDoubleTap = {
+                                                    if (controlsLocked) {
+                                                        onBlockedControl()
+                                                    } else {
+                                                        val willLike = likeStatus != LikeStatus.LIKE
+                                                        doubleTapHeartLiked = willLike
+                                                        doubleTapHeartTick += 1
+                                                        haptics.play(if (willLike) Haptic.ToggleOn else Haptic.ToggleOff)
+                                                        onToggleLike()
+                                                    }
+                                                },
+                                            )
+                                        }
                                     },
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
+                            if (doubleTapHeartTick > 0 && !collapsePastHalf) {
+                                val heartAlpha = remember { Animatable(0f) }
+                                val heartScale = remember { Animatable(0.6f) }
+                                LaunchedEffect(doubleTapHeartTick) {
+                                    heartAlpha.snapTo(0.96f)
+                                    heartScale.snapTo(0.55f)
+                                    launch {
+                                        heartScale.animateTo(
+                                            targetValue = 1.15f,
+                                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 560f),
+                                        )
+                                    }
+                                    delay(160L)
+                                    heartAlpha.animateTo(0f, tween(durationMillis = 260))
+                                }
+                                if (heartAlpha.value > 0.01f) {
+                                    Icon(
+                                        imageVector = if (doubleTapHeartLiked) {
+                                            BitChordIcons.HeartFilled
+                                        } else {
+                                            BitChordIcons.Heart
+                                        },
+                                        contentDescription = null,
+                                        tint = if (doubleTapHeartLiked) LoveHeartTint else Color.White,
+                                        modifier = Modifier
+                                            .zIndex(3f)
+                                            .size(64.dp)
+                                            .graphicsLayer {
+                                                alpha = heartAlpha.value
+                                                scaleX = heartScale.value
+                                                scaleY = heartScale.value
+                                            },
+                                    )
+                                }
+                            }
                             // Measured stats stay on the sleeve's bottom centre. They
                             // fade away with Spotify's lower control deck rather than
                             // following the compact credits to the bottom edge.
                             WhileShown({ !collapsePastHalf }) {
+                                if (liveVisualizerEnabled) {
+                                    LiveDotMatrixSpectrum(
+                                        bands = visualizerBands,
+                                        songKey = song.videoId,
+                                        isPlaying = isPlaying,
+                                        accentColor = playerAccentColor,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(
+                                                bottom = if (showNerdStatsSetting) 38.dp else 12.dp,
+                                            )
+                                            .graphicsLayer {
+                                                alpha = (1f - p() * 2f) * spotifyChromeAlpha
+                                            },
+                                    )
+                                }
                                 SleeveNerdStats(
                                     song = song,
                                     modifier = Modifier
@@ -3908,97 +4273,51 @@ fun NowPlayingScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            // Beside the credits rather than down in the toggle row:
-                            // liking is about *this song*, and the row below is about
-                            // how the queue plays.
+                            // Alternative B: When expanded, give Song Title & Singers 100% width with ZERO
+                            // icons squeezing them. Only show compact side buttons when collapsed over Lyrics/Queue.
                             val liked = likeStatus == LikeStatus.LIKE
-                            CircleGlyph(
-                                icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
-                                contentDescription = stringResource(
-                                    if (liked) Res.string.remove_from_liked else Res.string.like,
-                                ),
-                                onClick = onToggleLike,
-                                active = liked,
-                                haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            // While the lyrics are up the menu glyph becomes the share
-                            // entry: the same pick mode a long-press on a line opens,
-                            // only on phones where a card can actually be made. While
-                            // picking it is the way back out again — the bar below
-                            // already holds Share.
-                            // Only once the sleeve has fully collapsed: the moment it starts
-                            // coming back the glyph is the menu again.
-                            // And only while the half player under the lyrics is tucked
-                            // away: with it up, the screen is the player again and the
-                            // glyph is its menu. A pick in progress keeps its Close
-                            // whichever way the controls are.
-                            if (!collapsePastHalf && !lyricsOpen && !queueOpen) {
-                                if (onDownload != null && song.localUri == null) {
-                                    val downloaded = song.videoId in com.music.bitchord.ui.AppUi.host.downloadedIds()
-                                    CircleGlyph(
-                                        icon = if (downloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                                        contentDescription = stringResource(
-                                            if (downloaded) Res.string.downloaded else Res.string.download,
-                                        ),
-                                        onClick = {
-                                            if (downloaded) {
-                                                onOpenMenu()
-                                            } else {
-                                                onDownload()
-                                            }
-                                        },
-                                        active = downloaded,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                CircleGlyph(
-                                    icon = Icons.Rounded.Bedtime,
-                                    contentDescription = stringResource(Res.string.sleep_timer),
-                                    onClick = { showSleepTimerSheet = true },
-                                    active = sleepTimerStatus != SleepTimerStatus.OFF,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                val isDjConsoleActive by DjSessionState.isDjActive.collectAsStateWithLifecycle()
-                                CircleGlyph(
-                                    icon = Icons.Rounded.DiscFull,
-                                    contentDescription = "Dual-Deck DJ Mode",
-                                    onClick = { showDjDecks = true },
-                                    active = isDjConsoleActive || showDjDecks,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
                             val lyricsShareGlyphVisible = lyricsOpen && collapseDone && lyricsShareEnabled &&
                                 !lyrics.isNullOrEmpty() && (!lyricsControlsOpen || lyricPicker.picking)
-                            CircleGlyph(
-                                icon = when {
-                                    showRevertCue -> Icons.AutoMirrored.Rounded.Undo
-                                    lyricsShareGlyphVisible && lyricPicker.picking -> Icons.Rounded.Close
-                                    lyricsShareGlyphVisible -> Icons.Rounded.IosShare
-                                    else -> Icons.Rounded.MoreHoriz
-                                },
-                                contentDescription = stringResource(
-                                    when {
-                                        showRevertCue -> Res.string.more
-                                        lyricsShareGlyphVisible && lyricPicker.picking -> Res.string.cancel
-                                        lyricsShareGlyphVisible -> Res.string.share
-                                        else -> Res.string.more
+                            if (collapsePastHalf || lyricsOpen || queueOpen) {
+                                Spacer(Modifier.width(10.dp))
+                                LoveCircleGlyph(
+                                    liked = liked,
+                                    trackKey = song.videoId,
+                                    contentDescription = stringResource(
+                                        if (liked) Res.string.remove_from_liked else Res.string.like,
+                                    ),
+                                    onClick = onToggleLike,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                CircleGlyph(
+                                    icon = when {
+                                        showRevertCue -> Icons.AutoMirrored.Rounded.Undo
+                                        lyricsShareGlyphVisible && lyricPicker.picking -> Icons.Rounded.Close
+                                        lyricsShareGlyphVisible -> Icons.Rounded.IosShare
+                                        else -> Icons.Rounded.MoreHoriz
                                     },
-                                ),
-                                onClick = when {
-                                    showRevertCue -> onOpenMenu
-                                    lyricsShareGlyphVisible && lyricPicker.picking -> lyricPicker.cancel
-                                    lyricsShareGlyphVisible -> lyricPicker.beginPicking
-                                    else -> onOpenMenu
-                                },
-                                haptic = if (lyricsShareGlyphVisible && !showRevertCue) {
-                                    Haptic.Select
-                                } else {
-                                    Haptic.Tap
-                                },
-                                modifier = Modifier.menuAnchor(),
-                            )
+                                    contentDescription = stringResource(
+                                        when {
+                                            showRevertCue -> Res.string.more
+                                            lyricsShareGlyphVisible && lyricPicker.picking -> Res.string.cancel
+                                            lyricsShareGlyphVisible -> Res.string.share
+                                            else -> Res.string.more
+                                        },
+                                    ),
+                                    onClick = when {
+                                        showRevertCue -> onOpenMenu
+                                        lyricsShareGlyphVisible && lyricPicker.picking -> lyricPicker.cancel
+                                        lyricsShareGlyphVisible -> lyricPicker.beginPicking
+                                        else -> onOpenMenu
+                                    },
+                                    haptic = if (lyricsShareGlyphVisible && !showRevertCue) {
+                                        Haptic.Select
+                                    } else {
+                                        Haptic.Tap
+                                    },
+                                    modifier = Modifier.menuAnchor(),
+                                )
+                            }
                         }
 
                         // [lyricsOpen] asked first: a close has already hidden the
@@ -4079,11 +4398,19 @@ fun NowPlayingScreen(
                                         onClick = lyricsTranslation.toggleRomanization,
                                     )
                                 }
-                                Box(
+                                Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .graphicsLayer { alpha = translateFade },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    BilingualToggleButton(
+                                        bilingualEnabled = lyricsTranslation.bilingualEnabled,
+                                        loading = lyricsTranslation.translationState is LyricsTranslationUiState.Loading,
+                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
+                                        onClick = lyricsTranslation.toggleBilingual,
+                                    )
                                     TranslationToggleButton(
                                         state = lyricsTranslation.translationState,
                                         showingTranslation = lyricsTranslation.showingTranslation,
@@ -4156,6 +4483,7 @@ fun NowPlayingScreen(
                                     onMove = onMoveInQueue,
                                     onClear = onClearQueue,
                                     onOpenAddSongs = { showAddSongs = true },
+                                    onSaveQueueAsPlaylist = onSaveQueueAsPlaylist?.let { { showSaveQueueDialog = true } },
                                     onScrollingChange = { queueScrolling = it },
                                     onDragActiveChange = onQueueDragActiveChange,
                                     collapsePlayerOnScroll = true,
@@ -4232,6 +4560,11 @@ fun NowPlayingScreen(
                             // the queue behind it the same way the "Up next" glyph
                             // closes lyrics behind the queue.
                             onClick = openLyrics,
+                            subLines = if (lyricsTranslation.bilingualEnabled && lyricsTranslation.showingTranslation) {
+                                lyricsTranslation.subLines
+                            } else {
+                                null
+                            },
                         )
                     }
                     if (!lyricsOpen && !syncedLyricsEnabled) {
@@ -4259,7 +4592,7 @@ fun NowPlayingScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 4.dp),
+                                .padding(top = 2.dp, bottom = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             SleepTimerPill(
@@ -4309,12 +4642,7 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    // The transport rides midway between the two blocks it separates:
-                    // the scrubber above it, and the volume bar and toggle row below,
-                    // which sit close enough together to read as one. Both of its own
-                    // gaps take half the spread, so on a tall screen it holds the
-                    // centre rather than drifting up under the seek bar.
-                    Spacer(Modifier.height(8.dp + controlSpread / 2))
+                    Spacer(Modifier.height(10.dp + controlSpread / 2))
 
                     TransportRow(
                         isPlaying = isPlaying,
@@ -4329,11 +4657,7 @@ fun NowPlayingScreen(
                         onSeek = { targetMs -> if (controlsLocked) onBlockedControl() else onSeek(targetMs) },
                     )
 
-                    // Keep the volume slot's full footprint when its contents are
-                    // hidden. Removing the slot itself shortened the controls by 50dp
-                    // and moved every control below it. A display preference should not
-                    // change the half-player's geometry.
-                    Spacer(Modifier.height(12.dp + controlSpread / 2))
+                    Spacer(Modifier.height(10.dp + controlSpread / 2))
 
                     if (!hideVolumeBar) {
                         VolumeRow(
@@ -4345,15 +4669,222 @@ fun NowPlayingScreen(
                         Spacer(Modifier.height(VOLUME_ROW_HEIGHT))
                     }
 
-                    // The volume slider already has 13dp below its drawn track.
-                    // Balance that invisible inset with the caption gap below the icons.
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
 
-                    playerActions()
-                    Spacer(Modifier.height(18.dp))
+                    if (!collapsePastHalf && !lyricsOpen && !queueOpen) {
+                        val canDownload = onDownload != null && song.localUri == null
+                        val downloaded = canDownload && song.videoId in com.music.bitchord.ui.AppUi.host.downloadedIds()
+                        val isDjConsoleActive by DjSessionState.isDjActive.collectAsStateWithLifecycle()
+                        PlayerQuickControlsBar(
+                            tiles = quickTiles,
+                            visibleCount = quickTilesVisibleCount,
+                            iconOverrides = quickTileIcons,
+                            liked = likeStatus == LikeStatus.LIKE,
+                            trackKey = song.videoId,
+                            downloaded = downloaded,
+                            canDownload = canDownload,
+                            sleepTimerActive = sleepTimerStatus != SleepTimerStatus.OFF,
+                            djActive = isDjConsoleActive || showDjDecks,
+                            voiceAvailable = onVoiceCommand != null,
+                            voiceListening = voiceListening,
+                            visualizerActive = liveVisualizerEnabled,
+                            lyricsOpen = lyricsOpen,
+                            queueOpen = queueOpen,
+                            shuffleEnabled = shuffleEnabled,
+                            repeatActive = repeatMode != 0,
+                            autoplayEnabled = autoplayEnabled,
+                            showRevertCue = showRevertCue,
+                            leadingGlyph = {
+                                BottomGlyph(
+                                    icon = BitChordIcons.LyricsQuote,
+                                    contentDescription = stringResource(Res.string.open_lyrics),
+                                    onClick = toggleLyrics,
+                                    highlighted = lyricsOpen,
+                                )
+                            },
+                            trailingGlyph = {
+                                BottomGlyph(
+                                    icon = BitChordIcons.Queue,
+                                    contentDescription = stringResource(Res.string.up_next),
+                                    onClick = toggleQueue,
+                                    highlighted = queueOpen,
+                                    haptic = Haptic.Expand,
+                                )
+                            },
+                            moreAnchorModifier = Modifier.menuAnchor(),
+                            onTileClick = { tile ->
+                                when (tile) {
+                                    com.music.bitchord.data.settings.PlayerQuickTile.LIKE -> onToggleLike()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.DOWNLOAD -> {
+                                        if (downloaded) {
+                                            if (onRemoveDownload != null) {
+                                                showRemoveDownloadConfirm = true
+                                            } else {
+                                                onOpenMenu()
+                                            }
+                                        } else {
+                                            onDownload?.invoke()
+                                        }
+                                    }
+                                    com.music.bitchord.data.settings.PlayerQuickTile.SLEEP_TIMER -> showSleepTimerSheet = true
+                                    com.music.bitchord.data.settings.PlayerQuickTile.DJ_MODE -> showDjDecks = true
+                                    com.music.bitchord.data.settings.PlayerQuickTile.VOICE -> onVoiceCommand?.invoke()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.VISUALIZER -> {
+                                        PlayerSettings.setLiveVisualizerEnabled(!liveVisualizerEnabled)
+                                    }
+                                    com.music.bitchord.data.settings.PlayerQuickTile.LYRICS -> toggleLyrics()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.QUEUE -> toggleQueue()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.SHUFFLE -> onToggleShuffle()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.REPEAT -> onCycleRepeat()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.AUTOPLAY -> onToggleAutoplay()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.OUTPUT -> openAudioOutput()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.LISTEN_TOGETHER -> onListenTogether()
+                                    com.music.bitchord.data.settings.PlayerQuickTile.SHARE -> {
+                                        if (onShareSong != null) onShareSong(song, position.positionMs) else onOpenMenu()
+                                    }
+                                    com.music.bitchord.data.settings.PlayerQuickTile.MORE -> onOpenMenu()
+                                }
+                            },
+                            onOpenCustomizer = { showQuickTilesCustomizer = true },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
+                                .heightIn(min = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            OutputCaption(
+                                accountName = accountName,
+                                onOpenOutput = openAudioOutput,
+                                onOpenMembers = openListenTogetherMembers,
+                                onOpenRemoteStudio = { showRemoteStudio = true },
+                            )
+                        }
+                    } else {
+                        playerActions()
+                    }
+                    Spacer(Modifier.height(16.dp))
                     }
                     }
                     }
+                    }
+                }
+            }
+        }
+        if (showSaveQueueDialog) {
+            var playlistTitle by remember(song.videoId, queue.size) {
+                mutableStateOf("${song.title.take(36)} Mix")
+            }
+            Dialog(onDismissRequest = { showSaveQueueDialog = false }) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 380.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF121319),
+                    contentColor = Color.White,
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Save Queue as Playlist",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${queue.size} tracks in current queue",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.62f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            BasicTextField(
+                                value = playlistTitle,
+                                onValueChange = { if (it.length <= 64) playlistTitle = it },
+                                singleLine = true,
+                                cursorBrush = SolidColor(Color(0xFF00E5FF)),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                                decorationBox = { inner ->
+                                    if (playlistTitle.isEmpty()) {
+                                        Text(
+                                            text = "Playlist name",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White.copy(alpha = 0.45f),
+                                        )
+                                    }
+                                    inner()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .clickable { showSaveQueueDialog = false }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.cancel),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .clickable {
+                                        val clean = playlistTitle.trim().ifEmpty { "Saved Queue" }
+                                        haptics.play(Haptic.Select)
+                                        showSaveQueueDialog = false
+                                        onSaveQueueAsPlaylist?.invoke(clean, queue, false)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = "Save",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF00E5FF))
+                                    .clickable {
+                                        val clean = playlistTitle.trim().ifEmpty { "Saved Queue" }
+                                        haptics.play(Haptic.Select)
+                                        showSaveQueueDialog = false
+                                        onSaveQueueAsPlaylist?.invoke(clean, queue, true)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = "Save & Share",
+                                    color = Color.Black,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
                 }
             }

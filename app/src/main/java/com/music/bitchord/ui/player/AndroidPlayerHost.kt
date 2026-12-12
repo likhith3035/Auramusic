@@ -116,6 +116,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
     private val main = Handler(Looper.getMainLooper())
 
+    private val visualizerEngine = com.music.bitchord.playback.LiveAudioVisualizerEngine(app)
+
 
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
@@ -178,6 +180,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
         override val translationLanguage get() = AppSettings.translationLanguage
 
+        override val bilingualLyrics get() = AppSettings.bilingualLyrics
+
         override val versionAlignmentInProgress get() = AppSettings.versionAlignmentInProgress
 
         override val playbackSpeed get() = AppSettings.playbackSpeed
@@ -194,6 +198,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override fun setHiResAudioOverVideo(value: Boolean) = AppSettings.setHiResAudioOverVideo(value)
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
 
+        override fun setBilingualLyrics(value: Boolean) = AppSettings.setBilingualLyrics(value)
+
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
 
         override fun setNothingOsMode(value: Boolean) = AppSettings.setNothingOsMode(value)
@@ -203,6 +209,31 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override fun setFastForwardHoldSpeed(value: Float) = AppSettings.setFastForwardHoldSpeed(value)
 
         override fun setRewindHoldSpeed(value: Float) = AppSettings.setRewindHoldSpeed(value)
+
+        override val liveVisualizerEnabled get() = AppSettings.liveVisualizerEnabled
+
+        override val visualizerBands get() = visualizerEngine.bands
+
+        override fun setLiveVisualizerEnabled(enabled: Boolean) = AppSettings.setLiveVisualizerEnabled(enabled)
+
+        override fun setLiveVisualizerActive(active: Boolean) = visualizerEngine.setActive(active)
+
+        override val playerQuickTiles get() = AppSettings.playerQuickTiles
+
+        override val playerQuickTilesVisibleCount get() = AppSettings.playerQuickTilesVisibleCount
+
+        override val playerQuickTileIcons get() = AppSettings.playerQuickTileIcons
+
+        override fun setPlayerQuickTiles(tiles: List<com.music.bitchord.data.settings.PlayerQuickTile>) =
+            AppSettings.setPlayerQuickTiles(tiles)
+
+        override fun setPlayerQuickTilesVisibleCount(count: Int) =
+            AppSettings.setPlayerQuickTilesVisibleCount(count)
+
+        override fun setPlayerQuickTileIcon(tile: com.music.bitchord.data.settings.PlayerQuickTile, variantId: String) =
+            AppSettings.setPlayerQuickTileIcon(tile, variantId)
+
+        override fun resetPlayerQuickTiles() = AppSettings.resetPlayerQuickTiles()
 
     }
 

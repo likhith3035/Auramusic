@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -464,14 +465,13 @@ internal fun LandscapeCredits(
         }
         Spacer(Modifier.width(10.dp))
         val liked = likeStatus == LikeStatus.LIKE
-        CircleGlyph(
-            icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
+        LoveCircleGlyph(
+            liked = liked,
+            trackKey = song.videoId,
             contentDescription = stringResource(
                 if (liked) Res.string.remove_from_liked else Res.string.like,
             ),
             onClick = onToggleLike,
-            active = liked,
-            haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
         )
         Spacer(Modifier.width(8.dp))
         CircleGlyph(
@@ -504,6 +504,7 @@ internal fun LandscapeLyricsPane(
     /** The pick bar itself, drawn in place of the row below. */
     pickBar: @Composable () -> Unit = {},
     romanizationToggle: @Composable () -> Unit,
+    bilingualToggle: @Composable () -> Unit = {},
     translationToggle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     panel: @Composable (Modifier) -> Unit,
@@ -557,7 +558,15 @@ internal fun LandscapeLyricsPane(
                     onStatusClick = onStatusClick,
                 )
             }
-            Box(Modifier.size(34.dp)) { if (hasLyrics) translationToggle() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (hasLyrics) {
+                    bilingualToggle()
+                    translationToggle()
+                }
+            }
         }
         }
     }

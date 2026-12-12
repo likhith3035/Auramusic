@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -223,6 +224,7 @@ internal fun InlineQueue(
     onMove: (Int, Int) -> Unit,
     onClear: () -> Unit,
     onOpenAddSongs: (() -> Unit)? = null,
+    onSaveQueueAsPlaylist: (() -> Unit)? = null,
     onScrollingChange: (Boolean) -> Unit = {},
     onDragActiveChange: (Boolean) -> Unit = {},
     /** Phone only: let queue scrolling dismiss/restore the lower half player. */
@@ -280,6 +282,15 @@ internal fun InlineQueue(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (!controlsLocked && onSaveQueueAsPlaylist != null && queue.isNotEmpty()) {
+                    QueuePillActionButton(
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        label = "Save",
+                        style = MaterialTheme.typography.labelMedium,
+                        locked = controlsLocked,
+                        onClick = onSaveQueueAsPlaylist,
+                    )
+                }
                 if (!controlsLocked && onOpenAddSongs != null) {
                     QueueAddSongsButton(
                         style = MaterialTheme.typography.labelMedium,
@@ -497,6 +508,38 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
             .clickable(enabled = !locked, onClick = onClear)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
+}
+
+@Composable
+private fun QueuePillActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    style: TextStyle,
+    locked: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Color.White.copy(alpha = if (locked) 0.05f else 0.12f))
+            .clickable(enabled = !locked, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (locked) 0.3f else 0.95f),
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = style,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = if (locked) 0.3f else 0.95f),
+        )
+    }
 }
 
 @Composable

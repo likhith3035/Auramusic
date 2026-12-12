@@ -18,6 +18,7 @@ import com.music.bitchord.ui.theme.NothingGlyphTimer
 import com.music.bitchord.ui.theme.NothingThemeTokens
 import com.music.bitchord.ui.theme.NothingGlyphEqualizer
 import org.jetbrains.compose.resources.DrawableResource
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
@@ -43,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -102,11 +104,13 @@ import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
@@ -841,6 +845,147 @@ internal fun PlayerActionRow(
  * change left to make. The filled heart carries the state as a shape too —
  * see [BitChordIcons.HeartFilled].
  */
+internal val LoveHeartTint = Color(0xFFFF375F)
+
+/**
+ * Small, crisp, high-impact Love Heart glyph with a tactile spring pop and single
+ * hairline halo pulse on like (and subtle settle back to outline on unlike).
+ */
+@Composable
+internal fun AnimatedHeartIcon(
+    liked: Boolean,
+    trackKey: Any = "",
+    contentDescription: String? = null,
+    size: Dp = 19.dp,
+    inactiveTint: Color = Color.White,
+) {
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val tint by animateColorAsState(
+        targetValue = if (liked) LoveHeartTint else inactiveTint,
+        animationSpec = tween(durationMillis = 180),
+        label = "loveHeartTint",
+    )
+    var lastTrackKey by remember { mutableStateOf(trackKey) }
+    var lastLiked by remember { mutableStateOf(liked) }
+    val scale = remember { Animatable(1f) }
+    val ring = remember { Animatable(0f) }
+
+    LaunchedEffect(trackKey, liked) {
+        if (lastTrackKey != trackKey) {
+            lastTrackKey = trackKey
+            lastLiked = liked
+            scale.snapTo(1f)
+            ring.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (lastLiked == liked) return@LaunchedEffect
+        lastLiked = liked
+        if (reduceAnimation) {
+            scale.snapTo(1f)
+            ring.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (liked) {
+            launch {
+                ring.snapTo(0.01f)
+                ring.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
+                ring.snapTo(0f)
+            }
+            scale.animateTo(0.76f, tween(durationMillis = 55))
+            scale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.44f,
+                    stiffness = 620f,
+                ),
+            )
+        } else {
+            ring.snapTo(0f)
+            scale.animateTo(0.86f, tween(durationMillis = 65))
+            scale.animateTo(1f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .drawBehind {
+                val r = ring.value
+                if (r in 0.01f..0.99f) {
+                    val maxRadius = (this.size.minDimension * 0.5f) * (1.28f)
+                    val radius = (maxRadius * (0.45f + 0.72f * r))
+                    val strokeW = (1.8.dp.toPx() * (1f - 0.65f * r)).coerceAtLeast(0.5f)
+                    drawCircle(
+                        color = LoveHeartTint.copy(alpha = 0.72f * (1f - r)),
+                        radius = radius,
+                        style = Stroke(width = strokeW),
+                    )
+                }
+            }
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(
+            targetState = liked,
+            animationSpec = tween(durationMillis = 150),
+            label = "loveHeartCrossfade",
+        ) { isLiked ->
+            Icon(
+                imageVector = if (isLiked) BitChordIcons.HeartFilled else BitChordIcons.Heart,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(size),
+            )
+        }
+    }
+}
+
+/**
+ * Translucent circular Love toggle button for player headers — keeps clean
+ * visual weight alongside [CircleGlyph] with a subtle rose glow when liked.
+ */
+@Composable
+internal fun LoveCircleGlyph(
+    liked: Boolean,
+    trackKey: Any,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    val discColor by animateColorAsState(
+        targetValue = if (liked) LoveHeartTint.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.18f),
+        animationSpec = tween(durationMillis = 180),
+        label = "loveGlyphDisc",
+    )
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(discColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+            ) {
+                haptics.play(if (liked) Haptic.ToggleOff else Haptic.ToggleOn)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedHeartIcon(
+            liked = liked,
+            trackKey = trackKey,
+            contentDescription = contentDescription,
+            size = 19.dp,
+            inactiveTint = Color.White,
+        )
+    }
+}
+
 @Composable
 internal fun CircleGlyph(
     icon: ImageVector,
@@ -1342,25 +1487,27 @@ internal fun OutputCaption(
                 modifier = Modifier.size(13.dp),
             )
             Spacer(Modifier.width(6.dp))
-            if (!badge.inParty && !isAuraConnected && isHiResOutput) {
-                ShimmerText(
-                    text = labelText,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-            } else {
-                Text(
-                    text = labelText,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = if (isAuraConnected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    color = if (isAuraConnected) NothingThemeTokens.Red else Color.White.copy(alpha = 0.90f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                if (!badge.inParty && !isAuraConnected && isHiResOutput) {
+                    ShimmerText(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                } else {
+                    Text(
+                        text = labelText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (isAuraConnected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (isAuraConnected) NothingThemeTokens.Red else Color.White.copy(alpha = 0.90f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.width(4.dp))
             Icon(
@@ -1428,7 +1575,7 @@ private fun rememberPartyBadge(): PartyBadge {
 }
 
 @Composable
-private fun BottomGlyph(
+internal fun BottomGlyph(
     icon: ImageVector?,
     contentDescription: String,
     onClick: () -> Unit,

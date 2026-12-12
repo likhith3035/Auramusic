@@ -192,6 +192,8 @@ fun SearchScreen(
     onToggleVoiceClarity: () -> Unit = {},
     onDirectLinkDownloadAll: (List<Song>) -> Unit = {},
     onSearchPasteClick: (() -> Unit)? = null,
+    onVoiceSearchClick: (() -> Unit)? = null,
+    voiceListening: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -264,6 +266,8 @@ fun SearchScreen(
                             onSearchPasteClick()
                         }
                     } else null,
+                    onVoiceClick = onVoiceSearchClick,
+                    voiceListening = voiceListening,
                 )
             }
             if (sourceSwitcher != null) {

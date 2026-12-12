@@ -22,6 +22,31 @@ import kotlinx.coroutines.delay
 object AuraRadarService {
 
     /**
+     * Measures normalized peak amplitude `[0f..1f]` of 16-bit PCM / WAV audio bytes,
+     * skipping a 44-byte RIFF header if present.
+     */
+    fun analyzeSignalPeak(audioBytes: ByteArray): Float {
+        if (audioBytes.size < 4) return 0f
+        val hasRiffHeader = audioBytes.size > 44 &&
+            audioBytes[0] == 'R'.code.toByte() &&
+            audioBytes[1] == 'I'.code.toByte() &&
+            audioBytes[2] == 'F'.code.toByte() &&
+            audioBytes[3] == 'F'.code.toByte()
+        val start = if (hasRiffHeader) 44 else 0
+        var maxAbs = 0
+        var i = start
+        while (i + 1 < audioBytes.size) {
+            val lo = audioBytes[i].toInt() and 0xFF
+            val hi = audioBytes[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val absSample = kotlin.math.abs(sample)
+            if (absSample > maxAbs) maxAbs = absSample
+            i += 2
+        }
+        return (maxAbs / 32768f).coerceIn(0f, 1f)
+    }
+
+    /**
      * Identifies a song from lyric fragments, hummed melody tags, or audio fingerprint query.
      *
      * Returns null only on unexpected exceptions — callers should check [AuraRadarResult.failureReason]
@@ -123,9 +148,9 @@ object AuraRadarService {
     }
 
     private fun buildLyricIdentifierSystemPrompt(): String =
-        "You are an expert song identifier specializing in Telugu, Hindi, Tamil, Punjabi, and global music. " +
-        "Given a lyric fragment (which may be phonetically spelled, transliterated, or partial), identify the exact song. " +
-        "Output ONLY the format: Title by Artist — nothing else. No quotes, no markdown, no explanations. " +
+        "You are a Shazam-grade song identifier specializing in Telugu, Hindi, Tamil, Punjabi, English, Korean, and global music. " +
+        "The input may be noisy ambient lyrics, phonetic/misheard words, or partial chorus lines captured by a microphone. " +
+        "Infer the most likely famous song and output ONLY: Title by Artist — nothing else. No quotes, no markdown, no explanations. " +
         "Examples: Samajavaragamana by Sid Sriram | Blinding Lights by The Weeknd | Kesariya by Arijit Singh"
 
     private suspend fun searchSongCandidates(query: String): List<Song> {

@@ -267,6 +267,7 @@ interface PlayerSettingsSource {
     val spotifyCanvasAutoHide: StateFlow<Boolean>
     val syncedLyrics: StateFlow<Boolean>
     val translationLanguage: StateFlow<String>
+    val bilingualLyrics: StateFlow<Boolean> get() = MutableStateFlow(false)
     val versionAlignmentInProgress: StateFlow<Boolean>
     val playbackSpeed: StateFlow<Float>
     val fastForwardHoldSpeed: StateFlow<Float>
@@ -274,11 +275,26 @@ interface PlayerSettingsSource {
     val userPrefersVideoMode: StateFlow<Boolean> get() = kotlinx.coroutines.flow.MutableStateFlow(false)
     val fullscreenVideoFill: StateFlow<Boolean> get() = kotlinx.coroutines.flow.MutableStateFlow(true)
     val hiResAudioOverVideo: StateFlow<Boolean> get() = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val liveVisualizerEnabled: StateFlow<Boolean> get() = MutableStateFlow(false)
+    val visualizerBands: StateFlow<List<Float>> get() = MutableStateFlow(emptyList())
+    val playerQuickTiles: StateFlow<List<com.music.bitchord.data.settings.PlayerQuickTile>>
+        get() = MutableStateFlow(com.music.bitchord.data.settings.PlayerQuickTile.defaultActive)
+    val playerQuickTilesVisibleCount: StateFlow<Int>
+        get() = MutableStateFlow(com.music.bitchord.data.settings.PlayerQuickTile.DEFAULT_VISIBLE_COUNT)
+    val playerQuickTileIcons: StateFlow<Map<com.music.bitchord.data.settings.PlayerQuickTile, String>>
+        get() = MutableStateFlow(emptyMap())
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
+    fun setBilingualLyrics(value: Boolean) {}
     fun setUserPrefersVideoMode(value: Boolean) {}
     fun setFullscreenVideoFill(value: Boolean) {}
     fun setHiResAudioOverVideo(value: Boolean) {}
+    fun setLiveVisualizerEnabled(enabled: Boolean) {}
+    fun setLiveVisualizerActive(active: Boolean) {}
+    fun setPlayerQuickTiles(tiles: List<com.music.bitchord.data.settings.PlayerQuickTile>) {}
+    fun setPlayerQuickTilesVisibleCount(count: Int) {}
+    fun setPlayerQuickTileIcon(tile: com.music.bitchord.data.settings.PlayerQuickTile, variantId: String) {}
+    fun resetPlayerQuickTiles() {}
     fun setLyricsOffsetMs(value: Int)
     fun setNothingOsMode(value: Boolean)
     fun setPlaybackSpeed(value: Float) {}
