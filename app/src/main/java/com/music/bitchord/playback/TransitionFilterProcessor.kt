@@ -74,6 +74,23 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
     @Volatile
     var rightChannelGain: Float = 1.0f
 
+    @Volatile
+    var outputPeakLevel: Float = 0.0f
+        private set
+
+    // ---- 3-Band Isolator EQ -------------------------------------------------
+    @Volatile private var targetEqLowGain = 1.0f
+    @Volatile private var targetEqMidGain = 1.0f
+    @Volatile private var targetEqHighGain = 1.0f
+
+    private var currentEqLowGain = 1.0f
+    private var currentEqMidGain = 1.0f
+    private var currentEqHighGain = 1.0f
+    private var eqLowCoeff = 0f
+    private var eqHighCoeff = 0f
+    private var eqLowState = FloatArray(0)
+    private var eqHighState = FloatArray(0)
+
     // ---- Echo out ------------------------------------------------------------
     //
     // A feedback delay after the filters, for Advanced Automix's echo out: the
@@ -121,6 +138,17 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
 
     /** Parks both filters. Glided, not snapped. */
     fun open() = setCutoffs(OPEN_HZ, OFF_HZ)
+
+    /**
+     * Aims the 3-band isolator EQ gains ([0f..1.35f], unity at `1f`).
+     */
+    fun setEqBands(lowGain: Float, midGain: Float, highGain: Float) {
+        targetEqLowGain = lowGain.coerceIn(0f, 1.35f)
+        targetEqMidGain = midGain.coerceIn(0f, 1.35f)
+        targetEqHighGain = highGain.coerceIn(0f, 1.35f)
+    }
+
+    fun resetEqBands() = setEqBands(1f, 1f, 1f)
 
     val isFiltering: Boolean
         get() = targetLowPassHz < OPEN_HZ || targetHighPassHz > OFF_HZ ||
@@ -177,6 +205,12 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
             echoLow = FloatArray(channelCount)
             echoHigh = FloatArray(channelCount)
         }
+        if (eqLowState.size != channelCount) {
+            eqLowState = FloatArray(channelCount)
+            eqHighState = FloatArray(channelCount)
+        }
+        eqLowCoeff = onePole(EQ_LOW_CROSSOVER_HZ, sampleRate)
+        eqHighCoeff = onePole(EQ_HIGH_CROSSOVER_HZ, sampleRate)
         echoLowCoefficient = onePole(ECHO_LOW_PASS_HZ, sampleRate)
         echoHighCoefficient = onePole(ECHO_HIGH_PASS_HZ, sampleRate)
         // A new format invalidates the ring's length in frames.
@@ -201,23 +235,44 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         val targetHigh = targetHighPassHz
         val lGain = leftChannelGain
         val rGain = rightChannelGain
+        val eqParked = targetEqLowGain == 1.0f && targetEqMidGain == 1.0f && targetEqHighGain == 1.0f &&
+            kotlin.math.abs(currentEqLowGain - 1.0f) < 0.005f &&
+            kotlin.math.abs(currentEqMidGain - 1.0f) < 0.005f &&
+            kotlin.math.abs(currentEqHighGain - 1.0f) < 0.005f
         val parked = targetLow >= OPEN_HZ && targetHigh <= OFF_HZ &&
             currentLowPassHz >= OPEN_HZ - SETTLED_HZ && currentHighPassHz <= OFF_HZ + SETTLED_HZ &&
-            lGain == 1.0f && rGain == 1.0f
+            lGain == 1.0f && rGain == 1.0f && eqParked
         if (parked) {
             clearStateIfNeeded()
+            var blockPeak = 0f
+            val step = (channelCount * 4).coerceAtLeast(1)
+            var idx = 0
+            val total = frameCount * channelCount
+            while (idx < total) {
+                val absSample = kotlin.math.abs(block.samples[idx])
+                if (absSample > blockPeak) blockPeak = absSample
+                idx += step
+            }
+            outputPeakLevel = (outputPeakLevel * 0.55f + blockPeak.coerceIn(0f, 1.2f) * 0.45f)
             return
         }
         filterStateDirty = true
 
+        var blockPeak = 0f
         var remaining = frameCount
         var frameOffset = 0
         while (remaining > 0) {
             val subBlock = min(remaining, GLIDE_FRAMES)
             currentLowPassHz = glide(currentLowPassHz, targetLow)
             currentHighPassHz = glide(currentHighPassHz, targetHigh)
+            currentEqLowGain += (targetEqLowGain - currentEqLowGain) * 0.12f
+            currentEqMidGain += (targetEqMidGain - currentEqMidGain) * 0.12f
+            currentEqHighGain += (targetEqHighGain - currentEqHighGain) * 0.12f
             val lowOn = currentLowPassHz < OPEN_HZ - SETTLED_HZ
             val highOn = currentHighPassHz > OFF_HZ + SETTLED_HZ
+            val eqActive = kotlin.math.abs(currentEqLowGain - 1.0f) >= 0.005f ||
+                kotlin.math.abs(currentEqMidGain - 1.0f) >= 0.005f ||
+                kotlin.math.abs(currentEqHighGain - 1.0f) >= 0.005f
             if (lowOn) updateLowCoefficients()
             if (highOn) updateHighCoefficients()
 
@@ -225,10 +280,21 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
                 val baseIdx = (frameOffset + f) * channelCount
                 for (channel in 0 until channelCount) {
                     var sample = block.samples[baseIdx + channel]
+                    if (eqActive && channel < eqLowState.size) {
+                        val lp = eqLowState[channel] + eqLowCoeff * (sample - eqLowState[channel])
+                        eqLowState[channel] = lp
+                        val hpBase = eqHighState[channel] + eqHighCoeff * (sample - eqHighState[channel])
+                        eqHighState[channel] = hpBase
+                        val hp = sample - hpBase
+                        val mid = sample - lp - hp
+                        sample = lp * currentEqLowGain + mid * currentEqMidGain + hp * currentEqHighGain
+                    }
                     if (lowOn) sample = lowPass(channel, sample)
                     if (highOn) sample = highPass(channel, sample)
                     if (channel == 0 && lGain != 1.0f) sample *= lGain
                     else if (channel == 1 && rGain != 1.0f) sample *= rGain
+                    val absS = kotlin.math.abs(sample)
+                    if (absS > blockPeak) blockPeak = absS
                     // Headroom preserved: no clamping to [-1.0f, +1.0f]
                     block.samples[baseIdx + channel] = sample
                 }
@@ -236,6 +302,7 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
             frameOffset += subBlock
             remaining -= subBlock
         }
+        outputPeakLevel = (outputPeakLevel * 0.55f + blockPeak.coerceIn(0f, 1.2f) * 0.45f)
     }
 
     /**
@@ -257,8 +324,14 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         lowState.fill(0f)
         highState.fill(0f)
+        eqLowState.fill(0f)
+        eqHighState.fill(0f)
+        outputPeakLevel = 0f
         currentLowPassHz = targetLowPassHz
         currentHighPassHz = targetHighPassHz
+        currentEqLowGain = targetEqLowGain
+        currentEqMidGain = targetEqMidGain
+        currentEqHighGain = targetEqHighGain
         // Whatever the ring holds is from before the seek; start it clean.
         echoSeenGeneration = echoGeneration - 1
     }
@@ -268,10 +341,14 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         echoSeenGeneration = echoGeneration - 1
         targetLowPassHz = OPEN_HZ
         targetHighPassHz = OFF_HZ
+        resetEqBands()
         leftChannelGain = 1.0f
         rightChannelGain = 1.0f
+        outputPeakLevel = 0f
         lowState = FloatArray(0)
         highState = FloatArray(0)
+        eqLowState = FloatArray(0)
+        eqHighState = FloatArray(0)
         channelCount = 0
         sampleRate = 0
     }
@@ -287,9 +364,13 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         val targetHigh = targetHighPassHz
         val lGain = leftChannelGain
         val rGain = rightChannelGain
+        val eqParked = targetEqLowGain == 1.0f && targetEqMidGain == 1.0f && targetEqHighGain == 1.0f &&
+            kotlin.math.abs(currentEqLowGain - 1.0f) < 0.005f &&
+            kotlin.math.abs(currentEqMidGain - 1.0f) < 0.005f &&
+            kotlin.math.abs(currentEqHighGain - 1.0f) < 0.005f
         val parked = targetLow >= OPEN_HZ && targetHigh <= OFF_HZ &&
             currentLowPassHz >= OPEN_HZ - SETTLED_HZ && currentHighPassHz <= OFF_HZ + SETTLED_HZ &&
-            lGain == 1.0f && rGain == 1.0f
+            lGain == 1.0f && rGain == 1.0f && eqParked
         if (parked) {
             clearStateIfNeeded()
             outputBuffer.put(inputBuffer)
@@ -302,28 +383,47 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         outputBuffer.order(ByteOrder.nativeOrder())
 
         val invScale = 1.0f / 32768.0f
+        var blockPeak = 0f
         var remaining = frameCount
         while (remaining > 0) {
             val subBlock = min(remaining, GLIDE_FRAMES)
             currentLowPassHz = glide(currentLowPassHz, targetLow)
             currentHighPassHz = glide(currentHighPassHz, targetHigh)
+            currentEqLowGain += (targetEqLowGain - currentEqLowGain) * 0.12f
+            currentEqMidGain += (targetEqMidGain - currentEqMidGain) * 0.12f
+            currentEqHighGain += (targetEqHighGain - currentEqHighGain) * 0.12f
             val lowOn = currentLowPassHz < OPEN_HZ - SETTLED_HZ
             val highOn = currentHighPassHz > OFF_HZ + SETTLED_HZ
+            val eqActive = kotlin.math.abs(currentEqLowGain - 1.0f) >= 0.005f ||
+                kotlin.math.abs(currentEqMidGain - 1.0f) >= 0.005f ||
+                kotlin.math.abs(currentEqHighGain - 1.0f) >= 0.005f
             if (lowOn) updateLowCoefficients()
             if (highOn) updateHighCoefficients()
 
             repeat(subBlock) {
                 for (channel in 0 until channelCount) {
                     var sample = inputBuffer.short.toFloat() * invScale
+                    if (eqActive && channel < eqLowState.size) {
+                        val lp = eqLowState[channel] + eqLowCoeff * (sample - eqLowState[channel])
+                        eqLowState[channel] = lp
+                        val hpBase = eqHighState[channel] + eqHighCoeff * (sample - eqHighState[channel])
+                        eqHighState[channel] = hpBase
+                        val hp = sample - hpBase
+                        val mid = sample - lp - hp
+                        sample = lp * currentEqLowGain + mid * currentEqMidGain + hp * currentEqHighGain
+                    }
                     if (lowOn) sample = lowPass(channel, sample)
                     if (highOn) sample = highPass(channel, sample)
                     if (channel == 0 && lGain != 1.0f) sample *= lGain
                     else if (channel == 1 && rGain != 1.0f) sample *= rGain
+                    val absS = kotlin.math.abs(sample)
+                    if (absS > blockPeak) blockPeak = absS
                     outputBuffer.putShort(PcmBoundary.clamp16FromFloat(sample))
                 }
             }
             remaining -= subBlock
         }
+        outputPeakLevel = (outputPeakLevel * 0.55f + blockPeak.coerceIn(0f, 1.2f) * 0.45f)
         outputBuffer.flip()
     }
 
@@ -340,6 +440,8 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         if (!filterStateDirty) return
         lowState.fill(0f)
         highState.fill(0f)
+        eqLowState.fill(0f)
+        eqHighState.fill(0f)
         filterStateDirty = false
     }
 
@@ -540,6 +642,8 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         /** Corners of the loop's one-pole filters: each repeat loses air above and rumble below. */
         private const val ECHO_LOW_PASS_HZ = 3_500f
         private const val ECHO_HIGH_PASS_HZ = 250f
+        private const val EQ_LOW_CROSSOVER_HZ = 260f
+        private const val EQ_HIGH_CROSSOVER_HZ = 2_600f
 
         /** Mirrors [com.music.bitchord.playback.smart.MAX_ECHO_SECONDS]; bounds the ring. */
         private const val MAX_ECHO_SECONDS = 1f

@@ -10,6 +10,24 @@ enum class CrossfaderCurve {
     CUT,    // Scratch / cut curve: instant full power within 5% fader travel
 }
 
+enum class AutoMixStyle(val label: String) {
+    BASS_SWAP("BASS SWAP"),
+    FILTER_WASH("FILTER WASH"),
+    ECHO_DROP("ECHO DROP"),
+    SMOOTH_BLEND("SMOOTH"),
+}
+
+data class DjSetEntry(
+    val title: String,
+    val artist: String,
+    val artworkUrl: String?,
+    val videoId: String,
+    val bpm: Int,
+    val key: String,
+    val mixedAtEpochMs: Long,
+    val transitionStyle: String,
+)
+
 /**
  * Reactive state and controls for the Dual-Deck DJ Mode in AuraMusic.
  * Manages Deck A (active session player), Deck B (standby ExoPlayer),
@@ -83,11 +101,53 @@ object DjSessionState {
     private val _deckBLoopBeats = MutableStateFlow<Int?>(null)
     val deckBLoopBeats: StateFlow<Int?> = _deckBLoopBeats.asStateFlow()
 
-    private val _deckAHotCues = MutableStateFlow<List<Long?>>(listOf(null, null, null))
+    private val _deckAHotCues = MutableStateFlow<List<Long?>>(List(6) { null })
     val deckAHotCues: StateFlow<List<Long?>> = _deckAHotCues.asStateFlow()
 
-    private val _deckBHotCues = MutableStateFlow<List<Long?>>(listOf(null, null, null))
+    private val _deckBHotCues = MutableStateFlow<List<Long?>>(List(6) { null })
     val deckBHotCues: StateFlow<List<Long?>> = _deckBHotCues.asStateFlow()
+
+    private val _quantizeEnabled = MutableStateFlow(true)
+    val quantizeEnabled: StateFlow<Boolean> = _quantizeEnabled.asStateFlow()
+
+    private val _autoMixStyle = MutableStateFlow(AutoMixStyle.BASS_SWAP)
+    val autoMixStyle: StateFlow<AutoMixStyle> = _autoMixStyle.asStateFlow()
+
+    private val _autoMixBars = MutableStateFlow(8)
+    val autoMixBars: StateFlow<Int> = _autoMixBars.asStateFlow()
+
+    private val _deckALowEq = MutableStateFlow(1.0f)
+    val deckALowEq: StateFlow<Float> = _deckALowEq.asStateFlow()
+
+    private val _deckAMidEq = MutableStateFlow(1.0f)
+    val deckAMidEq: StateFlow<Float> = _deckAMidEq.asStateFlow()
+
+    private val _deckAHighEq = MutableStateFlow(1.0f)
+    val deckAHighEq: StateFlow<Float> = _deckAHighEq.asStateFlow()
+
+    private val _deckBLowEq = MutableStateFlow(1.0f)
+    val deckBLowEq: StateFlow<Float> = _deckBLowEq.asStateFlow()
+
+    private val _deckBMidEq = MutableStateFlow(1.0f)
+    val deckBMidEq: StateFlow<Float> = _deckBMidEq.asStateFlow()
+
+    private val _deckBHighEq = MutableStateFlow(1.0f)
+    val deckBHighEq: StateFlow<Float> = _deckBHighEq.asStateFlow()
+
+    private val _vuDeckA = MutableStateFlow(0.0f)
+    val vuDeckA: StateFlow<Float> = _vuDeckA.asStateFlow()
+
+    private val _vuDeckB = MutableStateFlow(0.0f)
+    val vuDeckB: StateFlow<Float> = _vuDeckB.asStateFlow()
+
+    private val _stutterDeckA = MutableStateFlow<Float?>(null)
+    val stutterDeckA: StateFlow<Float?> = _stutterDeckA.asStateFlow()
+
+    private val _stutterDeckB = MutableStateFlow<Float?>(null)
+    val stutterDeckB: StateFlow<Float?> = _stutterDeckB.asStateFlow()
+
+    private val _sessionSetlist = MutableStateFlow<List<DjSetEntry>>(emptyList())
+    val sessionSetlist: StateFlow<List<DjSetEntry>> = _sessionSetlist.asStateFlow()
 
     private val _isBeatSynced = MutableStateFlow(false)
     val isBeatSynced: StateFlow<Boolean> = _isBeatSynced.asStateFlow()
@@ -204,6 +264,33 @@ object DjSessionState {
     fun updatePflA(pfl: Boolean) { _pflA.value = pfl }
     fun updatePflB(pfl: Boolean) { _pflB.value = pfl }
     fun updateCandidateQueue(queue: List<Song>) { _candidateQueue.value = queue }
+    fun updateQuantizeEnabled(enabled: Boolean) { _quantizeEnabled.value = enabled }
+    fun updateAutoMixStyle(style: AutoMixStyle) { _autoMixStyle.value = style }
+    fun updateAutoMixBars(bars: Int) { _autoMixBars.value = bars.coerceIn(4, 16) }
+    fun updateDeckAEq(low: Float, mid: Float, high: Float) {
+        _deckALowEq.value = low.coerceIn(0f, 1.35f)
+        _deckAMidEq.value = mid.coerceIn(0f, 1.35f)
+        _deckAHighEq.value = high.coerceIn(0f, 1.35f)
+    }
+    fun updateDeckBEq(low: Float, mid: Float, high: Float) {
+        _deckBLowEq.value = low.coerceIn(0f, 1.35f)
+        _deckBMidEq.value = mid.coerceIn(0f, 1.35f)
+        _deckBHighEq.value = high.coerceIn(0f, 1.35f)
+    }
+    fun updateVuLevels(vuA: Float, vuB: Float) {
+        _vuDeckA.value = vuA.coerceIn(0f, 1.2f)
+        _vuDeckB.value = vuB.coerceIn(0f, 1.2f)
+    }
+    fun updateStutterA(fraction: Float?) { _stutterDeckA.value = fraction }
+    fun updateStutterB(fraction: Float?) { _stutterDeckB.value = fraction }
+    fun appendSetlistEntry(entry: DjSetEntry) {
+        val current = _sessionSetlist.value
+        if (current.lastOrNull()?.videoId == entry.videoId &&
+            (entry.mixedAtEpochMs - (current.lastOrNull()?.mixedAtEpochMs ?: 0L)) < 4_000L
+        ) return
+        _sessionSetlist.value = current + entry
+    }
+    fun clearSessionSetlist() { _sessionSetlist.value = emptyList() }
 }
 
 /**
@@ -267,6 +354,17 @@ interface DjAudioController {
     fun onPlatterTouchUp(deckA: Boolean)
     fun toggleHamsterMode()
     fun toggleSplitCue()
+    fun setDeckAEq(low: Float, mid: Float, high: Float) {}
+    fun setDeckBEq(low: Float, mid: Float, high: Float) {}
+    fun toggleQuantize() {}
+    fun setAutoMixStyle(style: AutoMixStyle) {}
+    fun setAutoMixBars(bars: Int) {}
+    fun scaleLoopA(factor: Float) {}
+    fun scaleLoopB(factor: Float) {}
+    fun startBeatRoll(deckA: Boolean, beatsFraction: Float) {}
+    fun stopBeatRoll(deckA: Boolean) {}
+    fun triggerOneShotPad(padId: String) {}
+    fun clearSetlist() {}
 }
 
 /**

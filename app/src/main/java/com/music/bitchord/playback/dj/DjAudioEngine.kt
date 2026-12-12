@@ -4,10 +4,12 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.ai.AuraNeuralDjEngine
+import com.music.bitchord.data.dj.AutoMixStyle
 import com.music.bitchord.data.dj.CrossfaderCurve
 import com.music.bitchord.data.dj.DjAudioController
 import com.music.bitchord.data.dj.DjBridge
 import com.music.bitchord.data.dj.DjSessionState
+import com.music.bitchord.data.dj.DjSetEntry
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.PlaybackService
 import com.music.bitchord.playback.toMediaItem
@@ -45,9 +47,13 @@ class DjAudioEngine(
     private var loopA: Pair<Long, Long>? = null
     private var loopB: Pair<Long, Long>? = null
 
-    // Hot cues
-    private val hotCuesA = mutableListOf<Long?>(null, null, null)
-    private val hotCuesB = mutableListOf<Long?>(null, null, null)
+    // Slip-mode stutter roll save points
+    private var rollSaveA: Triple<Long, Long, Pair<Long, Long>?>? = null
+    private var rollSaveB: Triple<Long, Long, Pair<Long, Long>?>? = null
+
+    // Hot cues (6 color-coded performance cue points per deck)
+    private val hotCuesA = MutableList<Long?>(6) { null }
+    private val hotCuesB = MutableList<Long?>(6) { null }
 
     private val player: ExoPlayer?
         get() = service.getActivePlayer()
@@ -72,8 +78,17 @@ class DjAudioEngine(
         DjSessionState.updateHiKillB(false)
         DjSessionState.updateDeckAVolume(1.0f)
         DjSessionState.updateDeckBVolume(1.0f)
+        DjSessionState.updateDeckAEq(1.0f, 1.0f, 1.0f)
+        DjSessionState.updateDeckBEq(1.0f, 1.0f, 1.0f)
         DjSessionState.updateDeckATrim(1.0f)
         DjSessionState.updateDeckBTrim(1.0f)
+        DjSessionState.updateQuantizeEnabled(true)
+        DjSessionState.updateAutoMixStyle(AutoMixStyle.BASS_SWAP)
+        DjSessionState.updateAutoMixBars(8)
+        DjSessionState.updateStutterA(null)
+        DjSessionState.updateStutterB(null)
+        DjSessionState.updateVuLevels(0f, 0f)
+        DjSessionState.clearSessionSetlist()
         DjSessionState.updateKeyLockA(true)
         DjSessionState.updateKeyLockB(true)
         DjSessionState.updateDeckAPitchPercent(0.0f)
@@ -94,16 +109,22 @@ class DjAudioEngine(
 
         loopA = null
         loopB = null
+        rollSaveA = null
+        rollSaveB = null
         hotCuesA.fill(null)
         hotCuesB.fill(null)
         DjSessionState.updateDeckAHotCues(hotCuesA.toList())
         DjSessionState.updateDeckBHotCues(hotCuesB.toList())
 
-        // Reset DSP filters
+        // Reset DSP filters & 3-band EQ
         service.getActiveFilter().open()
+        service.getActiveFilter().resetEqBands()
+        service.getActiveFilter().parkEcho()
         service.getActiveFilter().leftChannelGain = 1.0f
         service.getActiveFilter().rightChannelGain = 1.0f
         service.getSpareFilter().open()
+        service.getSpareFilter().resetEqBands()
+        service.getSpareFilter().parkEcho()
         service.getSpareFilter().leftChannelGain = 1.0f
         service.getSpareFilter().rightChannelGain = 1.0f
 
@@ -119,6 +140,18 @@ class DjAudioEngine(
             val profileA = AuraNeuralDjEngine.analyzeSong(songA)
             DjSessionState.updateDeckABpm(profileA.bpm)
             DjSessionState.updateDeckAKey(profileA.key.toString())
+            DjSessionState.appendSetlistEntry(
+                DjSetEntry(
+                    title = songA.title,
+                    artist = songA.artist,
+                    artworkUrl = songA.thumbnailUrl,
+                    videoId = songA.videoId,
+                    bpm = profileA.bpm,
+                    key = profileA.key.toString(),
+                    mixedAtEpochMs = System.currentTimeMillis(),
+                    transitionStyle = "OPENING TRACK",
+                ),
+            )
         }
 
         // Collect all items in queue
@@ -222,6 +255,15 @@ class DjAudioEngine(
                     }
                 }
 
+                // Publish live post-DSP VU peak meters for both decks
+                val vuA = if (p?.isPlaying == true) {
+                    (service.getActiveFilter().outputPeakLevel * gainFactorAForVu()).coerceIn(0f, 1.1f)
+                } else 0f
+                val vuB = if (s?.isPlaying == true) {
+                    (service.getSpareFilter().outputPeakLevel * gainFactorBForVu()).coerceIn(0f, 1.1f)
+                } else 0f
+                DjSessionState.updateVuLevels(vuA, vuB)
+
                 delay(50L) // 50ms polling for responsive looping & position tracking
             }
         }
@@ -269,15 +311,16 @@ class DjAudioEngine(
             }
         }
 
-        val lowA = if (DjSessionState.lowKillA.value) 0.20f else 1.0f
-        val midA = if (DjSessionState.midKillA.value) 0.20f else 1.0f
-        val hiA = if (DjSessionState.hiKillA.value) 0.20f else 1.0f
-        val killA = lowA * midA * hiA
+        // Real 3-Band Isolator EQ cuts + continuous sliders inside TransitionFilterProcessor
+        val eqLowA = if (DjSessionState.lowKillA.value) 0.0f else DjSessionState.deckALowEq.value
+        val eqMidA = if (DjSessionState.midKillA.value) 0.0f else DjSessionState.deckAMidEq.value
+        val eqHighA = if (DjSessionState.hiKillA.value) 0.0f else DjSessionState.deckAHighEq.value
+        service.getActiveFilter().setEqBands(eqLowA, eqMidA, eqHighA)
 
-        val lowB = if (DjSessionState.lowKillB.value) 0.20f else 1.0f
-        val midB = if (DjSessionState.midKillB.value) 0.20f else 1.0f
-        val hiB = if (DjSessionState.hiKillB.value) 0.20f else 1.0f
-        val killB = lowB * midB * hiB
+        val eqLowB = if (DjSessionState.lowKillB.value) 0.0f else DjSessionState.deckBLowEq.value
+        val eqMidB = if (DjSessionState.midKillB.value) 0.0f else DjSessionState.deckBMidEq.value
+        val eqHighB = if (DjSessionState.hiKillB.value) 0.0f else DjSessionState.deckBHighEq.value
+        service.getSpareFilter().setEqBands(eqLowB, eqMidB, eqHighB)
 
         val faderA = DjSessionState.deckAVolume.value
         val faderB = DjSessionState.deckBVolume.value
@@ -296,8 +339,8 @@ class DjAudioEngine(
             service.getSpareFilter().leftChannelGain = 0.0f
             service.getSpareFilter().rightChannelGain = if (pflB || fraction > 0.04f) 1.0f else 0.0f
 
-            p?.volume = (gainA * faderA * killA * trimA * master).coerceIn(0f, 1f)
-            val cueVol = if (pflB) (faderB * killB * trimB * master) else (gainB * faderB * killB * trimB * master)
+            p?.volume = (gainA * faderA * trimA * master).coerceIn(0f, 1f)
+            val cueVol = if (pflB) (faderB * trimB * master) else (gainB * faderB * trimB * master)
             s?.volume = cueVol.coerceIn(0f, 1f)
         } else {
             // Stereo normal
@@ -306,8 +349,8 @@ class DjAudioEngine(
             service.getSpareFilter().leftChannelGain = 1.0f
             service.getSpareFilter().rightChannelGain = 1.0f
 
-            p?.volume = (gainA * faderA * killA * trimA * master).coerceIn(0f, 1f)
-            s?.volume = (gainB * faderB * killB * trimB * master).coerceIn(0f, 1f)
+            p?.volume = (gainA * faderA * trimA * master).coerceIn(0f, 1f)
+            s?.volume = (gainB * faderB * trimB * master).coerceIn(0f, 1f)
         }
     }
 
@@ -490,14 +533,18 @@ class DjAudioEngine(
     override fun toggleDeckALoop(beats: Int) {
         val p = player ?: return
         if (DjSessionState.deckALoopBeats.value == beats) {
-            // Toggle off
             loopA = null
             DjSessionState.updateDeckALoopBeats(null)
         } else {
             val bpm = DjSessionState.deckABpm.value.coerceAtLeast(60)
-            val beatMs = (60_000.0 / bpm).toLong()
+            val speed = DjSessionState.deckASpeed.value.coerceAtLeast(0.5f)
+            val beatMs = (60_000.0 / (bpm * speed)).toLong().coerceAtLeast(180L)
             val loopDuration = beats * beatMs
-            val start = p.currentPosition
+            val start = if (DjSessionState.quantizeEnabled.value) {
+                snapToNearestBeatMs(p.currentPosition, bpm, speed, p.duration)
+            } else {
+                p.currentPosition
+            }
             loopA = Pair(start, start + loopDuration)
             DjSessionState.updateDeckALoopBeats(beats)
         }
@@ -506,30 +553,34 @@ class DjAudioEngine(
     override fun toggleDeckBLoop(beats: Int) {
         val s = spare ?: return
         if (DjSessionState.deckBLoopBeats.value == beats) {
-            // Toggle off
             loopB = null
             DjSessionState.updateDeckBLoopBeats(null)
         } else {
             val bpm = DjSessionState.deckBBpm.value.coerceAtLeast(60)
-            val beatMs = (60_000.0 / bpm).toLong()
+            val speed = DjSessionState.deckBSpeed.value.coerceAtLeast(0.5f)
+            val beatMs = (60_000.0 / (bpm * speed)).toLong().coerceAtLeast(180L)
             val loopDuration = beats * beatMs
-            val start = s.currentPosition
+            val start = if (DjSessionState.quantizeEnabled.value) {
+                snapToNearestBeatMs(s.currentPosition, bpm, speed, s.duration)
+            } else {
+                s.currentPosition
+            }
             loopB = Pair(start, start + loopDuration)
             DjSessionState.updateDeckBLoopBeats(beats)
         }
     }
 
     override fun triggerHotCueA(index: Int) {
-        if (index !in 0..2) return
+        if (index !in hotCuesA.indices) return
         val p = player ?: return
         val existing = hotCuesA[index]
         if (existing == null) {
-            // Set hot cue at current position
-            val cur = p.currentPosition
+            val cur = if (DjSessionState.quantizeEnabled.value) {
+                snapToNearestBeatMs(p.currentPosition, DjSessionState.deckABpm.value, DjSessionState.deckASpeed.value, p.duration)
+            } else p.currentPosition
             hotCuesA[index] = cur
             DjSessionState.updateDeckAHotCues(hotCuesA.toList())
         } else {
-            // Jump to cue and play
             p.seekTo(existing)
             if (!p.isPlaying) p.play()
             DjSessionState.updateDeckAPlaying(true)
@@ -537,17 +588,19 @@ class DjAudioEngine(
     }
 
     override fun clearHotCueA(index: Int) {
-        if (index !in 0..2) return
+        if (index !in hotCuesA.indices) return
         hotCuesA[index] = null
         DjSessionState.updateDeckAHotCues(hotCuesA.toList())
     }
 
     override fun triggerHotCueB(index: Int) {
-        if (index !in 0..2) return
+        if (index !in hotCuesB.indices) return
         val s = spare ?: return
         val existing = hotCuesB[index]
         if (existing == null) {
-            val cur = s.currentPosition
+            val cur = if (DjSessionState.quantizeEnabled.value) {
+                snapToNearestBeatMs(s.currentPosition, DjSessionState.deckBBpm.value, DjSessionState.deckBSpeed.value, s.duration)
+            } else s.currentPosition
             hotCuesB[index] = cur
             DjSessionState.updateDeckBHotCues(hotCuesB.toList())
         } else {
@@ -558,7 +611,7 @@ class DjAudioEngine(
     }
 
     override fun clearHotCueB(index: Int) {
-        if (index !in 0..2) return
+        if (index !in hotCuesB.indices) return
         hotCuesB[index] = null
         DjSessionState.updateDeckBHotCues(hotCuesB.toList())
     }
@@ -606,52 +659,116 @@ class DjAudioEngine(
         val bpmA = DjSessionState.deckABpm.value
         val bpmB = DjSessionState.deckBBpm.value
         if (bpmA > 0 && bpmB > 0) {
-            val ratio = (bpmA.toDouble() / bpmB.toDouble()).toFloat().coerceIn(0.75f, 1.33f)
-            spare?.playbackParameters = PlaybackParameters(ratio)
+            val effectiveBpmA = bpmA * DjSessionState.deckASpeed.value
+            val ratio = (effectiveBpmA.toDouble() / bpmB.toDouble()).toFloat().coerceIn(0.75f, 1.33f)
+            val pitch = if (DjSessionState.keyLockB.value) 1.0f else ratio
+            spare?.playbackParameters = PlaybackParameters(ratio, pitch)
             DjSessionState.updateDeckBSpeed(ratio)
+            DjSessionState.updateDeckBPitchPercent((ratio - 1.0f).coerceIn(-0.16f, 0.16f))
+            // Phase-lock Deck B beatgrid onto Deck A when both tracks have valid positions
+            val p = player
+            val s = spare
+            if (p != null && s != null && p.duration > 0L && s.duration > 0L) {
+                val delta = computeBeatPhaseDeltaMs(
+                    posAMs = p.currentPosition,
+                    bpmA = bpmA,
+                    speedA = DjSessionState.deckASpeed.value,
+                    posBMs = s.currentPosition,
+                    bpmB = bpmB,
+                    speedB = ratio,
+                )
+                val targetB = (s.currentPosition + delta).coerceIn(0L, s.duration)
+                if (kotlin.math.abs(delta) in 12L..600L) {
+                    s.seekTo(targetB)
+                    DjSessionState.updateDeckBPosition(targetB)
+                }
+            }
             DjSessionState.updateIsBeatSynced(true)
         }
     }
 
     override fun autoDrop(durationMs: Long) {
         autoDropJob?.cancel()
+        val style = DjSessionState.autoMixStyle.value
+        val bars = DjSessionState.autoMixBars.value
+        val bpmA = DjSessionState.deckABpm.value.coerceAtLeast(70)
+        val computedMs = ((60_000.0 / (bpmA * DjSessionState.deckASpeed.value)) * bars * 4.0)
+            .toLong()
+            .coerceIn(1_800L, 16_000L)
+        val totalDurationMs = if (durationMs != 3500L) durationMs else computedMs
+
         autoDropJob = scope.launch(Dispatchers.Main) {
             DjSessionState.updateIsAutoDropping(true)
-
-            // Ensure Deck B is playing
+            syncDeckB()
             spare?.playWhenReady = true
+            spare?.play()
 
             val startFraction = DjSessionState.crossfader.value
             val targetFraction = 1.0f
             val distance = targetFraction - startFraction
-            val steps = (durationMs / 16L).coerceAtLeast(10L)
+            val steps = (totalDurationMs / 16L).coerceAtLeast(16L)
+
+            var bassSwapped = false
+            if (style == AutoMixStyle.BASS_SWAP) {
+                // Bring Deck B in with Low cut initially so kicks never clash
+                DjSessionState.updateDeckBEq(0.05f, 1.0f, 1.0f)
+                applyVolumes()
+            } else if (style == AutoMixStyle.ECHO_DROP) {
+                val beatSec = (60f / bpmA.toFloat()).coerceIn(0.25f, 0.9f)
+                service.getActiveFilter().setEcho(delaySeconds = beatSec, send = 0.55f, dry = 0.85f)
+            }
 
             for (i in 1..steps) {
                 if (!isActive || !DjSessionState.isDjActive.value) break
                 val progress = i.toFloat() / steps.toFloat()
                 val currentFraction = startFraction + distance * progress
                 setCrossfader(currentFraction)
+
+                when (style) {
+                    AutoMixStyle.BASS_SWAP -> {
+                        if (!bassSwapped && progress >= 0.48f) {
+                            bassSwapped = true
+                            DjSessionState.updateDeckAEq(0.05f, 1.0f, 1.0f)
+                            DjSessionState.updateDeckBEq(1.0f, 1.0f, 1.0f)
+                            applyVolumes()
+                        }
+                    }
+                    AutoMixStyle.FILTER_WASH -> {
+                        setDeckAFilter((progress * 0.72f).coerceIn(0f, 0.85f))
+                    }
+                    AutoMixStyle.ECHO_DROP -> {
+                        setDeckAFilter((progress * 0.55f).coerceIn(0f, 0.7f))
+                    }
+                    AutoMixStyle.SMOOTH_BLEND -> Unit
+                }
                 delay(16L)
             }
 
             if (isActive && DjSessionState.isDjActive.value) {
-                commitTransition()
+                commitTransitionWithStyle(style.label)
             }
             DjSessionState.updateIsAutoDropping(false)
         }
     }
 
-    override fun commitTransition() {
+    override fun commitTransition() = commitTransitionWithStyle("TAKEOVER")
+
+    private fun commitTransitionWithStyle(styleLabel: String) {
         val oldActive = player ?: return
         val incoming = spare ?: return
+        val nextSong = DjSessionState.deckBSong.value
 
-        // Perform seamless handoff on PlaybackService
         service.adoptPlayerForDj(outgoing = oldActive, incoming = incoming)
 
-        // Reset crossfader to Deck A (which is now the newly adopted track)
         DjSessionState.updateCrossfader(0.0f)
         DjSessionState.updateLowKillA(false)
         DjSessionState.updateLowKillB(false)
+        DjSessionState.updateMidKillA(false)
+        DjSessionState.updateMidKillB(false)
+        DjSessionState.updateHiKillA(false)
+        DjSessionState.updateHiKillB(false)
+        DjSessionState.updateDeckAEq(1.0f, 1.0f, 1.0f)
+        DjSessionState.updateDeckBEq(1.0f, 1.0f, 1.0f)
         DjSessionState.updateDeckASpeed(1.0f)
         DjSessionState.updateDeckBSpeed(1.0f)
         DjSessionState.updateDeckAFilter(0.0f)
@@ -668,6 +785,24 @@ class DjAudioEngine(
         DjSessionState.updateDeckBHotCues(hotCuesB.toList())
 
         service.getActiveFilter().open()
+        service.getActiveFilter().resetEqBands()
+        service.getActiveFilter().parkEcho()
+
+        if (nextSong != null) {
+            val prof = AuraNeuralDjEngine.analyzeSong(nextSong)
+            DjSessionState.appendSetlistEntry(
+                DjSetEntry(
+                    title = nextSong.title,
+                    artist = nextSong.artist,
+                    artworkUrl = nextSong.thumbnailUrl,
+                    videoId = nextSong.videoId,
+                    bpm = prof.bpm,
+                    key = prof.key.toString(),
+                    mixedAtEpochMs = System.currentTimeMillis(),
+                    transitionStyle = styleLabel,
+                ),
+            )
+        }
         service.getSpareFilter().open()
 
         // Update Deck A with newly current song
@@ -984,6 +1119,15 @@ class DjAudioEngine(
         DjSessionState.updatePflA(pflB)
         DjSessionState.updatePflB(pflA)
 
+        val lA = DjSessionState.deckALowEq.value
+        val mA = DjSessionState.deckAMidEq.value
+        val hA = DjSessionState.deckAHighEq.value
+        val lB = DjSessionState.deckBLowEq.value
+        val mB = DjSessionState.deckBMidEq.value
+        val hB = DjSessionState.deckBHighEq.value
+        DjSessionState.updateDeckAEq(lB, mB, hB)
+        DjSessionState.updateDeckBEq(lA, mA, hA)
+
         applyVolumes()
     }
 
@@ -1065,17 +1209,30 @@ class DjAudioEngine(
         DjSessionState.updateHiKillB(false)
         DjSessionState.updateDeckAVolume(1.0f)
         DjSessionState.updateDeckBVolume(1.0f)
+        DjSessionState.updateDeckAEq(1.0f, 1.0f, 1.0f)
+        DjSessionState.updateDeckBEq(1.0f, 1.0f, 1.0f)
         DjSessionState.updateDeckATrim(1.0f)
         DjSessionState.updateDeckBTrim(1.0f)
+        DjSessionState.updateQuantizeEnabled(true)
+        DjSessionState.updateAutoMixStyle(AutoMixStyle.BASS_SWAP)
+        DjSessionState.updateAutoMixBars(8)
+        DjSessionState.updateStutterA(null)
+        DjSessionState.updateStutterB(null)
+        DjSessionState.updateVuLevels(0f, 0f)
+        DjSessionState.clearSessionSetlist()
         DjSessionState.updatePflA(false)
         DjSessionState.updatePflB(false)
         DjSessionState.updateDeckAPitchPercent(0.0f)
         DjSessionState.updateDeckBPitchPercent(0.0f)
 
         service.getActiveFilter().open()
+        service.getActiveFilter().resetEqBands()
+        service.getActiveFilter().parkEcho()
         service.getActiveFilter().leftChannelGain = 1.0f
         service.getActiveFilter().rightChannelGain = 1.0f
         service.getSpareFilter().open()
+        service.getSpareFilter().resetEqBands()
+        service.getSpareFilter().parkEcho()
         service.getSpareFilter().leftChannelGain = 1.0f
         service.getSpareFilter().rightChannelGain = 1.0f
 
@@ -1091,4 +1248,128 @@ class DjAudioEngine(
         s?.volume = 0f
         s?.pause()
     }
+
+    override fun setDeckAEq(low: Float, mid: Float, high: Float) {
+        DjSessionState.updateDeckAEq(low, mid, high)
+        applyVolumes()
+    }
+
+    override fun setDeckBEq(low: Float, mid: Float, high: Float) {
+        DjSessionState.updateDeckBEq(low, mid, high)
+        applyVolumes()
+    }
+
+    override fun toggleQuantize() {
+        DjSessionState.updateQuantizeEnabled(!DjSessionState.quantizeEnabled.value)
+    }
+
+    override fun setAutoMixStyle(style: AutoMixStyle) {
+        DjSessionState.updateAutoMixStyle(style)
+    }
+
+    override fun setAutoMixBars(bars: Int) {
+        DjSessionState.updateAutoMixBars(bars)
+    }
+
+    override fun scaleLoopA(factor: Float) {
+        val cur = loopA ?: return
+        val len = ((cur.second - cur.first) * factor).toLong().coerceIn(140L, 24_000L)
+        loopA = Pair(cur.first, cur.first + len)
+        val curBeats = DjSessionState.deckALoopBeats.value ?: 4
+        val nextBeats = if (factor < 1f) (curBeats / 2).coerceAtLeast(1) else (curBeats * 2).coerceAtMost(16)
+        DjSessionState.updateDeckALoopBeats(nextBeats)
+    }
+
+    override fun scaleLoopB(factor: Float) {
+        val cur = loopB ?: return
+        val len = ((cur.second - cur.first) * factor).toLong().coerceIn(140L, 24_000L)
+        loopB = Pair(cur.first, cur.first + len)
+        val curBeats = DjSessionState.deckBLoopBeats.value ?: 4
+        val nextBeats = if (factor < 1f) (curBeats / 2).coerceAtLeast(1) else (curBeats * 2).coerceAtMost(16)
+        DjSessionState.updateDeckBLoopBeats(nextBeats)
+    }
+
+    override fun startBeatRoll(deckA: Boolean, beatsFraction: Float) {
+        val target = if (deckA) player else spare ?: return
+        if (target == null) return
+        val bpm = (if (deckA) DjSessionState.deckABpm.value else DjSessionState.deckBBpm.value).coerceAtLeast(60)
+        val speed = (if (deckA) DjSessionState.deckASpeed.value else DjSessionState.deckBSpeed.value).coerceAtLeast(0.5f)
+        val beatMs = 60_000.0 / (bpm * speed)
+        val rollLen = (beatMs * beatsFraction).toLong().coerceIn(90L, 2_000L)
+        val start = target.currentPosition
+        if (deckA) {
+            rollSaveA = Triple(start, System.currentTimeMillis(), loopA)
+            loopA = Pair(start, start + rollLen)
+            DjSessionState.updateStutterA(beatsFraction)
+        } else {
+            rollSaveB = Triple(start, System.currentTimeMillis(), loopB)
+            loopB = Pair(start, start + rollLen)
+            DjSessionState.updateStutterB(beatsFraction)
+        }
+    }
+
+    override fun stopBeatRoll(deckA: Boolean) {
+        val target = if (deckA) player else spare
+        val saved = if (deckA) rollSaveA else rollSaveB
+        if (deckA) {
+            rollSaveA = null
+            loopA = saved?.third
+            DjSessionState.updateStutterA(null)
+        } else {
+            rollSaveB = null
+            loopB = saved?.third
+            DjSessionState.updateStutterB(null)
+        }
+        if (target != null && saved != null && target.duration > 0L) {
+            // Slip mode: jump ahead by elapsed hold time so beat phase stays locked!
+            val elapsed = System.currentTimeMillis() - saved.second
+            val slipPos = (saved.first + elapsed).coerceIn(0L, target.duration)
+            target.seekTo(slipPos)
+        }
+    }
+
+    override fun triggerOneShotPad(padId: String) {
+        DjOneShotSampler.trigger(padId, scope)
+    }
+
+    override fun clearSetlist() {
+        DjSessionState.clearSessionSetlist()
+    }
+
+    private fun gainFactorAForVu(): Float = DjSessionState.deckAVolume.value.coerceIn(0.15f, 1.2f)
+    private fun gainFactorBForVu(): Float = DjSessionState.deckBVolume.value.coerceIn(0.15f, 1.2f)
+}
+
+/**
+ * Snaps [positionMs] to the nearest beat boundary for the deck's current [bpm] and [speed].
+ */
+internal fun snapToNearestBeatMs(
+    positionMs: Long,
+    bpm: Int,
+    speed: Float,
+    durationMs: Long = Long.MAX_VALUE,
+): Long {
+    val effBpm = (bpm.coerceAtLeast(60) * speed.coerceAtLeast(0.5f))
+    val beatMs = 60_000.0 / effBpm
+    val snapped = kotlin.math.round(positionMs.coerceAtLeast(0L) / beatMs).toLong() * beatMs.toLong()
+    return snapped.coerceIn(0L, durationMs.coerceAtLeast(0L))
+}
+
+/**
+ * Signed millisecond offset (`-halfBeat..+halfBeat`) to align Deck B's beat phase onto Deck A.
+ */
+internal fun computeBeatPhaseDeltaMs(
+    posAMs: Long,
+    bpmA: Int,
+    speedA: Float,
+    posBMs: Long,
+    bpmB: Int,
+    speedB: Float,
+): Long {
+    val beatMsA = 60_000.0 / (bpmA.coerceAtLeast(60) * speedA.coerceAtLeast(0.5f))
+    val beatMsB = 60_000.0 / (bpmB.coerceAtLeast(60) * speedB.coerceAtLeast(0.5f))
+    val phaseA = (posAMs % beatMsA) / beatMsA
+    val phaseB = (posBMs % beatMsB) / beatMsB
+    val phaseDiff = ((phaseA - phaseB + 1.5) % 1.0) - 0.5
+    return (phaseDiff * beatMsB).toLong()
 }
