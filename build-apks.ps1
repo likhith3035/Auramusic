@@ -9,7 +9,7 @@ param(
     [switch]$AllowDebugSignForLocalTest
 )
 
-$version = "3.4.1"
+$version = "3.5.0"
 
 if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
     $jbr = "C:\Program Files\Android\Android Studio\jbr"

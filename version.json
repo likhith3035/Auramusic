@@ -1,8 +1,8 @@
 {
-  "version": "3.4.1",
-  "versionCode": 36,
+  "version": "3.5.0",
+  "versionCode": 37,
   "isMandatory": false,
-  "releaseUrl": "https://github.com/likhith3035/Auramusic/releases/tag/v3.4.1",
+  "releaseUrl": "https://github.com/likhith3035/Auramusic/releases/tag/v3.5.0",
   "apkUrl": null,
-  "notes": "### What's New in AuraMusic v3.4.1:\n- Adaptive Per-Output Sound Engine (Float32 DSP): Automatically optimizes audio for Car Bluetooth, TWS Earbuds, Wired Headphones, USB DACs, and Phone Speakers with HF Harmonic Clarity recovery, tactile Sub-Bass Punch, and refined Natural Headstage.\n- Pro Dual-Deck DJ UI Redesign: Color-coded Deck A (Cyan) and Deck B (Coral Red) with an uncluttered 3-zone layout, organized performance tabs (MAIN, EQ & FILTER, LOOPS & CUES, TEMPO / PRO), bigger touch controls, and album-art ambient glow.\n- Cleaner Welcome & Sign-Up Perks: Streamlined nickname greeting and YouTube Music cloud-sync highlights with instant Guest access.\n- Round-Only Winter & Christmas Edition Icons: Cleanly masked seasonal snow-globe and holiday icons with automatic Dec 1 – Jan 5 date scheduling (and Settings toggle).\n- Installer Compatibility Fix: Enabled v1 + v2 + v3 APK signing schemes for Moto, Vivo, and strict OEM installers."
+  "notes": "### What's New in AuraMusic v3.5.0:\n- Hands-Free Voice Control: Tap the mic or say commands to open screens, search music, control playback, or set sleep timers with instant top-pill confirmation.\n- Smarter Playlist Management: Multi-select tracks to create or update playlists in batch, instant 1-tap add/remove without closing, smart duplicate protection, and a floating AuraMusic logo status pill visible even inside Now Playing.\n- Spotify-Style Collection & Timestamp Sharing: Share playlists, albums, and tracks at exact timestamps (watch?v=...&t=...) with mosaic artwork cards and verified auramusic-web links.\n- Pro DJ & Player Upgrades: Paste YouTube links straight onto Queue/DJ decks, customizable Quick Tile order & visibility, Live Dot-Matrix Spectrum, and Dual-Language Synced Lyrics.\n- Listen Together & Music DNA: Send Voice Notes, Soundbites & replies inside Party Chat, explore your Music DNA Passport & Milestones, plus 100% Telugu (తెలుగు) localization and offline Last.fm scrobble queueing."
 }

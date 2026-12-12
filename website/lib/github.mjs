@@ -124,9 +124,9 @@ const FALLBACK_RELEASES = {
     date: 'Latest Release',
     url: BRAND.githubReleasesUrl,
     notes: [
-      'Alternative B Control-Center player with full-width track typography & customizable Quick Tiles',
-      'Dual-Deck DJ Mode with 3-Band Isolator EQ, Phase Sync, 6 Hot Cues, XY FX & YouTube link loading',
-      'Full Telugu (తెలుగు) language support & Listen Together voice notes',
+      'Hands-free Voice Control, Instant Batch Playlist Manager & Floating Logo Status Pill',
+      'Spotify-style Playlist & Exact Timestamp Sharing + Dual-Deck DJ YT Link Loading',
+      'Music DNA Passport, Offline Last.fm Queue, Full Telugu (తెలుగు) & Party Voice Notes',
     ],
     assets: [
       {
