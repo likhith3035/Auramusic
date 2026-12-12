@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.session.MediaController
 import com.music.bitchord.auth.DiscordLoginScreen
 import com.music.bitchord.auth.GoogleAccountSession
 import com.music.bitchord.auth.YouTubeProfile
@@ -116,6 +119,8 @@ import com.music.bitchord.ui.components.ServerEditorHost
 import com.music.bitchord.ui.components.TopBarAccountButton
 import com.music.bitchord.ui.components.TopBarActionCircle
 import com.music.bitchord.ui.components.TopBarDownloadButton
+import com.music.bitchord.ui.player.CollectionShareSheet
+import com.music.bitchord.ui.player.CollectionShareTarget
 import com.music.bitchord.ui.player.SongShareSheet
 import com.music.bitchord.ui.screens.SourceEditorAlert
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
@@ -232,6 +237,7 @@ fun BitChordAuraOverlays(
                 playFrom(listOf(song), 0, QueueSource("Aura Radar", PlaybackSourceType.SEARCH))
             },
             onQueueSong = { song: Song -> addToQueue(song) },
+            autoStart = true,
         )
     }
 
@@ -703,16 +709,26 @@ fun BitChordDialogs(
 @Composable
 fun BitChordManagementSheets(
     songToShare: Song?,
+    songSharePositionMs: Long = 0L,
     onDismissSongShare: () -> Unit,
+    collectionToShare: CollectionShareTarget? = null,
+    collectionDefaultCreator: String? = null,
+    onStartJamWithCollection: ((List<Song>, String) -> Unit)? = null,
+    onDismissCollectionShare: () -> Unit = {},
     lyricsLines: List<String>,
     hazeState: HazeState,
     showDownloadManager: Boolean,
     onDismissDownloadManager: () -> Unit,
     playlistTarget: Song?,
+    playlistBatchTargets: List<Song> = emptyList(),
     creatingPlaylist: Boolean,
     onDismissPlaylistPicker: () -> Unit,
     playlists: List<UserPlaylist>,
     playlistsLoading: Boolean,
+    containedPlaylistIds: Set<String> = emptySet(),
+    pendingPlaylistIds: Set<String> = emptySet(),
+    playlistStatusNotice: String? = null,
+    onDismissPlaylistStatusNotice: () -> Unit = {},
     showSpotifyImportDialog: Boolean,
     onDismissSpotifyImport: () -> Unit,
     signedIn: Boolean,
@@ -722,7 +738,10 @@ fun BitChordManagementSheets(
     onDismissReorder: () -> Unit,
     onSaveReorder: (List<Song>) -> Unit,
     onAddToPlaylists: (List<UserPlaylist>, Song) -> Unit,
+    onAddBatchToPlaylists: (List<UserPlaylist>, List<Song>) -> Unit = { _, _ -> },
+    onRemoveFromPlaylist: (UserPlaylist, Song) -> Unit = { _, _ -> },
     onCreatePlaylist: (String, PlaylistPrivacy, Song?) -> Unit,
+    onCreatePlaylistBatch: (String, PlaylistPrivacy, List<Song>) -> Unit = { _, _, _ -> },
     onImportSpotifyPlaylist: (String, PlaylistPrivacy, List<Song>) -> Unit,
 ) {
     songToShare?.let { song ->
@@ -730,7 +749,18 @@ fun BitChordManagementSheets(
             song = song,
             hazeState = hazeState,
             lyricsLines = lyricsLines,
+            currentPositionMs = songSharePositionMs,
             onDismiss = onDismissSongShare,
+        )
+    }
+
+    collectionToShare?.let { col ->
+        CollectionShareSheet(
+            target = col,
+            defaultCreatorName = collectionDefaultCreator,
+            hazeState = hazeState,
+            onStartJamWithPlaylist = onStartJamWithCollection,
+            onDismiss = onDismissCollectionShare,
         )
     }
 
@@ -744,25 +774,42 @@ fun BitChordManagementSheets(
         }
     }
 
-    if (playlistTarget != null || creatingPlaylist) {
+    if (playlistTarget != null || playlistBatchTargets.isNotEmpty() || creatingPlaylist) {
         val target = playlistTarget
+        val batch = playlistBatchTargets
         ModalBottomSheet(
             onDismissRequest = onDismissPlaylistPicker,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.background,
         ) {
             PlaylistPickerSheet(
                 playlists = playlists,
                 loading = playlistsLoading,
                 song = target,
-                startCreating = target == null,
+                batchSongs = if (target == null) batch else emptyList(),
+                startCreating = target == null && batch.isEmpty(),
+                containedPlaylistIds = containedPlaylistIds,
+                pendingPlaylistIds = pendingPlaylistIds,
+                statusNotice = playlistStatusNotice,
+                onDismissStatusNotice = onDismissPlaylistStatusNotice,
                 onAdd = { picked ->
-                    target?.let { song ->
-                        onAddToPlaylists(picked, song)
+                    when {
+                        target != null -> onAddToPlaylists(picked, target)
+                        batch.isNotEmpty() -> onAddBatchToPlaylists(picked, batch)
                     }
-                    onDismissPlaylistPicker()
                 },
+                onRemove = { pl ->
+                    target?.let { song ->
+                        onRemoveFromPlaylist(pl, song)
+                    }
+                },
+                onDone = onDismissPlaylistPicker,
                 onCreate = { title, privacy ->
-                    onCreatePlaylist(title, privacy, target)
+                    if (target == null && batch.isNotEmpty()) {
+                        onCreatePlaylistBatch(title, privacy, batch)
+                    } else {
+                        onCreatePlaylist(title, privacy, target)
+                    }
                     onDismissPlaylistPicker()
                 },
             )
@@ -839,6 +886,7 @@ fun BitChordSettingsSubScreens(
     onOpenArtist: (String?, String) -> Unit,
     onOpenAlbum: (String?, String, String?, String?) -> Unit,
     onShareReplay: () -> Unit,
+    onPlayTopSongs: ((List<Song>) -> Unit)? = null,
 ) {
     when (settingsSubScreen.takeUnless { showDiscord || showSpotify }) {
         "account_scrobbling" -> {
@@ -904,6 +952,7 @@ fun BitChordSettingsSubScreens(
         }
         "replay" -> {
             if (showReplay && !showReplayShare) {
+                val context = LocalContext.current
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -922,6 +971,13 @@ fun BitChordSettingsSubScreens(
                         contentPadding = listPadding,
                         listState = replayListState,
                         landingPage = replayLandingPage,
+                        onPlayAll = {
+                            val top = replay.summary?.songs?.take(25)?.map { it.song }.orEmpty()
+                            if (top.isNotEmpty()) onPlayTopSongs?.invoke(top)
+                        },
+                        onSavePlaylist = {
+                            replay.summary?.let { com.music.bitchord.ui.replay.saveReplayTopPlaylist(context, it) }
+                        },
                     )
                 }
             }
@@ -1186,6 +1242,7 @@ internal fun BitChordTopBarActions(
     onOpenAuraChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAccountSelector: () -> Unit,
+    onShareCollection: ((DetailPage) -> Unit)? = null,
 ) {
     val partyServerStatus by ListenTogether.serverConnectionState.collectAsStateWithLifecycle()
     if (showListenTogether) {
@@ -1304,19 +1361,24 @@ internal fun BitChordTopBarActions(
                 )
             }
         }
-        if (detail != null && !isLocalDetail && detail.type == BrowseType.ARTIST &&
-            detailActiveShelf == null && detail.browseId.startsWith("UC")
+        if (detail != null && detailActiveShelf == null &&
+            ((!isLocalDetail && detail.type == BrowseType.ARTIST && detail.browseId.startsWith("UC")) ||
+                (onShareCollection != null && (detail.type == BrowseType.PLAYLIST || detail.type == BrowseType.ALBUM)))
         ) {
             TopBarActionCircle(
                 onClick = {
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            "https://music.youtube.com/channel/${detail.browseId}",
-                        )
+                    if (detail.type == BrowseType.ARTIST) {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                com.music.bitchord.data.link.AuraShareLink.artistUrl(detail.browseId),
+                            )
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, detail.title))
+                    } else {
+                        onShareCollection?.invoke(detail)
                     }
-                    context.startActivity(Intent.createChooser(sendIntent, detail.title))
                 },
                 hazeState = hazeState,
             ) {
@@ -1401,15 +1463,41 @@ internal fun BitChordReplayOverlays(
     onDismissReplayShare: () -> Unit,
     accountHolder: String,
     replaySharePage: ReplayStoryPage?,
+    controller: MediaController? = null,
+    onPlaySoundtrack: ((Song) -> Unit)? = null,
 ) {
     replayStory?.let { start ->
         replay.summary?.takeUnless { it.isEmpty }?.let { summary ->
+            val topSong = summary.songs.firstOrNull()?.song
+            var soundtrackMuted by remember(summary.label) { mutableStateOf(false) }
+
+            LaunchedEffect(summary.label, topSong?.videoId) {
+                if (topSong != null && controller?.isPlaying != true && !soundtrackMuted) {
+                    onPlaySoundtrack?.invoke(topSong)
+                }
+                controller?.volume = if (soundtrackMuted) 0f else 1f
+            }
+            DisposableEffect(controller) {
+                onDispose {
+                    runCatching { controller?.volume = 1f }
+                }
+            }
+
             ReplayStories(
                 summary = summary,
                 start = start,
                 onClose = onCloseStory,
                 onShare = onShareStory,
                 paused = showReplayShare,
+                soundtrackMuted = soundtrackMuted,
+                onToggleSoundtrackMute = {
+                    val nextMuted = !soundtrackMuted
+                    soundtrackMuted = nextMuted
+                    if (!nextMuted && topSong != null && controller?.isPlaying != true) {
+                        onPlaySoundtrack?.invoke(topSong)
+                    }
+                    runCatching { controller?.volume = if (nextMuted) 0f else 1f }
+                },
             )
         }
     }

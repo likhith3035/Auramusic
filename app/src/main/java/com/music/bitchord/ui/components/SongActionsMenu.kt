@@ -844,8 +844,9 @@ internal fun SheetTrackHeader(
     song: Song,
     modifier: Modifier = Modifier,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onDismiss: () -> Unit = {},
 ) {
-    AuraTrackHeader(song = song, onDismiss = {}, modifier = modifier)
+    AuraTrackHeader(song = song, onDismiss = onDismiss, modifier = modifier)
 }
 
 @Composable
