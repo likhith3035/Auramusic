@@ -16,13 +16,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -95,10 +100,13 @@ fun SettingsHubScreen(
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     searchResultsContent: (@Composable () -> Unit)? = null,
+    searchLazyContent: (LazyListScope.() -> Unit)? = null,
+    searchPending: Boolean = false,
     onListenTogether: () -> Unit = {},
     onOpenTastePicker: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val layoutDirection = LocalLayoutDirection.current
     val scrollState = rememberScrollState()
     val party by ListenTogether.state.collectAsStateWithLifecycle()
     val nothingOsMode by com.music.bitchord.data.settings.AppSettings.nothingOsMode.collectAsStateWithLifecycle()
@@ -111,12 +119,15 @@ fun SettingsHubScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(contentPadding),
+            .padding(
+                start = contentPadding.calculateStartPadding(layoutDirection),
+                end = contentPadding.calculateEndPadding(layoutDirection),
+                top = contentPadding.calculateTopPadding(),
+            ),
     ) {
         SettingsPageTitle(stringResource(R.string.settings))
 
-        // Search Field matching AuraMusic / Nothing OS style
+        // Search Field matching AuraMusic / Nothing OS style (pinned during active search)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -145,7 +156,7 @@ fun SettingsHubScreen(
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear",
+                                contentDescription = stringResource(R.string.clear_search),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -162,48 +173,91 @@ fun SettingsHubScreen(
             )
         }
 
-        if (searchQuery.isBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    "Audio Quality" to { onNavigate(SettingsRoute.AUDIO) },
-                    "Appearance" to { onNavigate(SettingsRoute.APPEARANCE) },
-                    "Music Taste" to { onOpenTastePicker?.invoke() ?: onNavigate(SettingsRoute.CONTENT) },
-                    "Downloads & Storage" to { onNavigate(SettingsRoute.STORAGE) },
-                    "About & Updates" to { onNavigate(SettingsRoute.ABOUT) },
-                ).forEach { (pillLabel, action) ->
-                    Surface(
-                        color = if (nothingOsMode) com.music.bitchord.ui.theme.NothingThemeTokens.Surface else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(
-                            1.dp,
-                            if (nothingOsMode) com.music.bitchord.ui.theme.NothingThemeTokens.Border else Color.Transparent,
-                        ),
-                        modifier = Modifier.clickable(onClick = action),
+        if (searchQuery.isNotBlank()) {
+            when {
+                searchLazyContent != null -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
+                    ) {
+                        searchLazyContent()
+                    }
+                }
+                searchResultsContent != null -> {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .padding(bottom = contentPadding.calculateBottomPadding()),
+                    ) {
+                        Spacer(Modifier.height(6.dp))
+                        searchResultsContent()
+                    }
+                }
+                searchPending -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(top = 28.dp),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
                         Text(
-                            text = pillLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (nothingOsMode) com.music.bitchord.ui.theme.NothingThemeTokens.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            text = "Searching \"${searchQuery.trim()}\"…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        if (searchResultsContent != null) {
-            searchResultsContent()
         } else {
-            // Profile / Account Banner Card
-        SettingsGroup {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        stringResource(R.string.settings_pill_audio_quality) to { onNavigate(SettingsRoute.AUDIO) },
+                        stringResource(R.string.settings_pill_appearance) to { onNavigate(SettingsRoute.APPEARANCE) },
+                        stringResource(R.string.settings_pill_music_taste) to { onOpenTastePicker?.invoke() ?: onNavigate(SettingsRoute.CONTENT) },
+                        stringResource(R.string.settings_pill_downloads_storage) to { onNavigate(SettingsRoute.STORAGE) },
+                        stringResource(R.string.settings_pill_about_updates) to { onNavigate(SettingsRoute.ABOUT) },
+                    ).forEach { (pillLabel, action) ->
+                        Surface(
+                            color = if (nothingOsMode) com.music.bitchord.ui.theme.NothingThemeTokens.Surface else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(
+                                1.dp,
+                                if (nothingOsMode) com.music.bitchord.ui.theme.NothingThemeTokens.Border else Color.Transparent,
+                            ),
+                            modifier = Modifier.clickable(onClick = action),
+                        ) {
+                            Text(
+                                text = pillLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (nothingOsMode) com.music.bitchord.ui.theme.NothingThemeTokens.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // Profile / Account Banner Card
+                SettingsGroup {
             if (signedIn) {
                 Row(
                     modifier = Modifier
@@ -248,7 +302,7 @@ fun SettingsHubScreen(
                         )
                     }
                     Text(
-                        text = "Manage",
+                        text = stringResource(R.string.settings_manage),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -287,7 +341,11 @@ fun SettingsHubScreen(
                 icon = Icons.Rounded.Palette,
                 title = stringResource(R.string.settings_hub_appearance_title),
                 subtitle = stringResource(R.string.settings_hub_appearance_subtitle),
-                value = if (nothingOsMode) "Nothing OS" else "Liquid Glass",
+                value = if (nothingOsMode) {
+                    stringResource(R.string.settings_theme_nothing_os)
+                } else {
+                    stringResource(R.string.settings_theme_liquid_glass)
+                },
                 onClick = { onNavigate(SettingsRoute.APPEARANCE) },
             )
             RowDivider()
@@ -295,7 +353,10 @@ fun SettingsHubScreen(
                 icon = Icons.Rounded.Tune,
                 title = stringResource(R.string.settings_hub_content_title),
                 subtitle = if (tastePrefs.tasteConfigured) {
-                    "Music taste: ${com.music.bitchord.data.taste.MusicTasteStore.summaryLabel()}"
+                    stringResource(
+                        R.string.settings_music_taste_summary,
+                        com.music.bitchord.data.taste.MusicTasteStore.summaryLabel(),
+                    )
                 } else {
                     stringResource(R.string.settings_hub_content_subtitle)
                 },
@@ -311,11 +372,12 @@ fun SettingsHubScreen(
                 onClick = { onNavigate(SettingsRoute.STORAGE) },
             )
             RowDivider()
+            val saverOnBadge = stringResource(R.string.settings_badge_saver_on)
             SettingsRow(
                 icon = Icons.Rounded.Wifi,
                 title = stringResource(R.string.settings_hub_network_title),
                 subtitle = stringResource(R.string.settings_hub_network_subtitle),
-                badge = "SAVER ON".takeIf { cellularDataSaver },
+                badge = saverOnBadge.takeIf { cellularDataSaver },
                 onClick = { onNavigate(SettingsRoute.NETWORK) },
             )
             RowDivider()
@@ -349,18 +411,27 @@ fun SettingsHubScreen(
                 onClick = onOpenReplay,
             )
             RowDivider()
+            val savedAppLanguage by com.music.bitchord.data.settings.AppSettings.appLanguage.collectAsStateWithLifecycle()
+            val selectedLanguage = com.music.bitchord.ui.utils.AppLocaleManager.activeLanguageCode(
+                fallback = java.util.Locale.getDefault().language,
+            )
+            val appLangTagUsed = savedAppLanguage // Recompose when savedAppLanguage changes
             SettingsRow(
                 icon = Icons.Rounded.Language,
                 title = stringResource(R.string.app_language),
+                subtitle = stringResource(
+                    com.music.bitchord.ui.components.languageDisplayNameRes(selectedLanguage),
+                ),
                 onClick = onAppLanguage,
             )
             RowDivider()
+            val updateBadge = stringResource(R.string.settings_badge_update)
             SettingsRow(
                 icon = Icons.Rounded.Info,
-                title = "About, What's New & Updates",
-                subtitle = "Welcome tour, changelog, creator & software updates",
+                title = stringResource(R.string.settings_about_title),
+                subtitle = stringResource(R.string.settings_about_subtitle),
                 value = "v${BuildConfig.VERSION_NAME}",
-                badge = "UPDATE".takeIf { updateNotice != null },
+                badge = updateBadge.takeIf { updateNotice != null },
                 onClick = { onNavigate(SettingsRoute.ABOUT) },
             )
         }
@@ -402,7 +473,7 @@ fun SettingsHubScreen(
                                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                             )
                             Text(
-                                text = "DEVELOPER CREDIT",
+                                text = stringResource(R.string.settings_dev_credit_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -429,7 +500,7 @@ fun SettingsHubScreen(
                     Spacer(Modifier.height(2.dp))
 
                     Text(
-                        text = "Lead Architecture & Engineering · Bit-Perfect Sound Engine",
+                        text = stringResource(R.string.settings_dev_credit_role),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium,
@@ -438,7 +509,7 @@ fun SettingsHubScreen(
                     Spacer(Modifier.height(6.dp))
 
                     Text(
-                        text = "Crafted with precision for bit-perfect audio, ambient intelligence, and an uncompromising listening experience.",
+                        text = stringResource(R.string.settings_dev_credit_bio),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp,
@@ -484,7 +555,7 @@ fun SettingsHubScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Developer",
+                                    text = stringResource(R.string.settings_dev_button),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -525,7 +596,7 @@ fun SettingsHubScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Repository",
+                                    text = stringResource(R.string.settings_repo_button),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -537,7 +608,8 @@ fun SettingsHubScreen(
             }
         }
 
-        Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(32.dp))
+            }
         }
     }
 }
@@ -626,7 +698,7 @@ private fun ListenTogetherHeroCard(
                                         .background(Color(0xFF10B981)),
                                 )
                                 Text(
-                                    text = "LIVE",
+                                    text = stringResource(R.string.settings_live_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF10B981),
@@ -641,7 +713,11 @@ private fun ListenTogetherHeroCard(
 
                 val subtitleText = if (inParty && party.code != null) {
                     stringResource(R.string.listen_together_in_party, party.code) +
-                        if (connectedCount > 1) " · $connectedCount listeners" else ""
+                        if (connectedCount > 1) {
+                            " · " + stringResource(R.string.settings_listeners_count, connectedCount)
+                        } else {
+                            ""
+                        }
                 } else {
                     stringResource(R.string.listen_together_subtitle)
                 }
@@ -671,7 +747,11 @@ private fun ListenTogetherHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (inParty) "Active" else "Join / Host",
+                        text = if (inParty) {
+                            stringResource(R.string.settings_party_active)
+                        } else {
+                            stringResource(R.string.settings_party_join_host)
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (inParty) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,

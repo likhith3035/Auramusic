@@ -48,6 +48,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
+        com.music.bitchord.data.link.YouTubeLinkParser.registerShareHosts(
+            com.music.bitchord.data.link.AuraShareLink.webHost,
+        )
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
         // The shared data layer (lyrics, the YouTube Music client) logs to
@@ -63,7 +66,11 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             }
         }
         // The per-app language picker, which YouTube Music's `hl` follows.
-        Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.language }
+        Innertube.appLanguage = {
+            com.music.bitchord.ui.utils.AppLocaleManager.activeLanguageCode().ifBlank {
+                AppCompatDelegate.getApplicationLocales().get(0)?.language
+            }
+        }
         LyricsTranslation.cacheDir = cacheDir
         LyricsRepository.cacheDir = cacheDir
         // PlaybackService shares this process, so seeding the cookie here means
@@ -110,6 +117,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        com.music.bitchord.ui.utils.AppLocaleManager.syncOnStartup(this)
         com.music.bitchord.ui.utils.AppIconManager.init(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.

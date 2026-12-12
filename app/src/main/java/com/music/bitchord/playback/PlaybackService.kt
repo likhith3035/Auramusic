@@ -113,6 +113,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.voice.AuraCatalogResolver
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
@@ -132,6 +133,7 @@ import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ListenBrainzManager
+import com.music.bitchord.data.scrobbling.PendingScrobbleQueue
 import com.music.bitchord.data.scrobbling.ScrobbleManager
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectAudioSink
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
@@ -702,6 +704,7 @@ class PlaybackService : MediaLibraryService() {
                     updateActivePlayerVolume()
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    hasFocus = false
                     if (isCallActive()) {
                         wasPlayingBeforeCall = player?.playWhenReady == true
                     }
@@ -6574,6 +6577,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun observeScrobbling() {
+        PendingScrobbleQueue.init(applicationContext.filesDir)
+        flushPendingListenBrainzOnStartup()
         // Keep the manager alive while its timing settings change, so updating
         // a preference does not cancel the current track's scrobble timer.
         scope.launch {
@@ -6633,6 +6638,7 @@ class PlaybackService : MediaLibraryService() {
                 manager.scrobbleDelaySeconds = snapshot.delaySeconds
                 manager.useNowPlaying = snapshot.nowPlaying
                 manager.usePrimaryArtistOnly = snapshot.primaryArtistOnly
+                manager.flushPendingScrobbles()
 
                 player?.let { exoPlayer ->
                     if (exoPlayer.isPlaying) {
@@ -6871,8 +6877,36 @@ class PlaybackService : MediaLibraryService() {
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         val endMs = System.currentTimeMillis()
+        val primaryOnly = AppSettings.listenBrainzPrimaryArtistOnly.value
         scope.launch {
-            ListenBrainzManager.submitFinished(lbToken, song, startMs, endMs, durationMs, AppSettings.listenBrainzPrimaryArtistOnly.value)
+            val submitted = ListenBrainzManager.submitFinished(lbToken, song, startMs, endMs, durationMs, primaryOnly)
+            if (submitted) {
+                flushPendingListenBrainz(token = lbToken, forceDue = true)
+            } else {
+                PendingScrobbleQueue.enqueueListenBrainz(song, startMs, endMs, durationMs, primaryOnly)
+            }
+        }
+    }
+
+    private fun flushPendingListenBrainzOnStartup() {
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbToken = AppSettings.listenBrainzToken.value
+        if (!lbEnabled || lbToken.isBlank()) return
+        scope.launch {
+            flushPendingListenBrainz(token = lbToken, forceDue = false)
+        }
+    }
+
+    private suspend fun flushPendingListenBrainz(token: String, forceDue: Boolean) {
+        PendingScrobbleQueue.flushListenBrainz(forceDue = forceDue) { item ->
+            ListenBrainzManager.submitFinished(
+                token = token,
+                song = item.toReplaySong(),
+                startMs = item.startMs,
+                endMs = item.endMs,
+                durationMsOverride = item.durationMs,
+                primaryArtistOnly = item.primaryArtistOnly,
+            )
         }
     }
 
@@ -8285,9 +8319,12 @@ class PlaybackService : MediaLibraryService() {
                             cached
                         } else {
                             try {
-                                withTimeoutOrNull(3000L) {
-                                    YtMusicRepository.search(searchQuery, SearchFilter.SONGS).getOrNull()
-                                        ?.mapNotNull { if (it is SearchResult.Track) it.song else null }
+                                withTimeoutOrNull(4000L) {
+                                    AuraCatalogResolver.resolveCommandSongs(
+                                        context = this@PlaybackService,
+                                        rawQuery = searchQuery,
+                                        cachedLikedSongs = { cachedLikedSongs() },
+                                    )
                                 } ?: emptyList()
                             } catch (_: Exception) {
                                 emptyList()

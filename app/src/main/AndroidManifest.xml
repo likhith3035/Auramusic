@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Saving a track to Music outlives the screen it was asked from. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Optional Screen-Off Driving Mode hands-free "Hey Aura" wake listener -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Ambient audio capture for Shazam music and lyric identification -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -73,6 +75,16 @@
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="image/*" />
+        </intent>
+        <!-- Required on Android 11+ (API 30+) to resolve speech recognition and TTS engines -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -227,31 +239,77 @@
                 <data android:host="youtu.be" />
             </intent-filter>
 
-            <!-- Public Listen Together invites. autoVerify makes a tap open
-                 BitChord directly once the domain publishes its assetlinks
-                 association for the production signing certificate. -->
+            <!-- Verified AuraMusic App Links (configured Vercel/web share host + legacy Render fallback). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="auramusic-kjov.onrender.com"
-                    android:pathPattern="/invite/......" />
-                <data
-                    android:scheme="https"
-                    android:host="bitchord.kushagrasingh.in"
-                    android:pathPattern="/invite/......" />
+                <data android:scheme="https" android:host="${shareWebHost}" android:pathPrefix="/invite/" />
+                <data android:scheme="https" android:host="${shareWebHost}" android:path="/watch" />
+                <data android:scheme="https" android:host="${shareWebHost}" android:path="/playlist" />
+                <data android:scheme="https" android:host="${shareWebHost}" android:pathPrefix="/browse/" />
+                <data android:scheme="https" android:host="${shareWebHost}" android:pathPrefix="/channel/" />
             </intent-filter>
 
-            <!-- Custom scheme for Listen Together invites on custom server deployments. -->
+            <!-- Render backend host kept verified so Render invites & fallback links also open AuraMusic directly. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="auramusic-kjov.onrender.com" android:pathPrefix="/invite/" />
+                <data android:scheme="https" android:host="auramusic-kjov.onrender.com" android:path="/watch" />
+                <data android:scheme="https" android:host="auramusic-kjov.onrender.com" android:path="/playlist" />
+                <data android:scheme="https" android:host="auramusic-kjov.onrender.com" android:pathPrefix="/browse/" />
+                <data android:scheme="https" android:host="auramusic-kjov.onrender.com" android:pathPrefix="/channel/" />
+            </intent-filter>
+
+            <!-- Legacy invite host (not autoVerified, since this app does not own this domain). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="auramusic"
-                    android:host="party" />
+                    android:scheme="https"
+                    android:host="bitchord.kushagrasingh.in"
+                    android:pathPrefix="/invite/" />
+            </intent-filter>
+
+            <!-- Custom schemes for direct AuraMusic deep linking (party, voice, track, playlist, album, artist). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auramusic" android:host="party" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auramusic" android:host="watch" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auramusic" android:host="playlist" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auramusic" android:host="browse" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auramusic" android:host="channel" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auramusic" android:host="search" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -260,6 +318,18 @@
                 <data
                     android:scheme="bitchord"
                     android:host="party" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="auramusic"
+                    android:host="voice" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
             <!--
@@ -505,6 +575,36 @@
         <receiver
             android:name=".data.AppInstallReceiver"
             android:exported="false" />
+
+        <!-- Android Quick Settings Tile for instant Aura Voice launch -->
+        <service
+            android:name=".voice.AuraVoiceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_voice_shortcut"
+            android:label="Aura Voice"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Android Quick Settings Tile for one-tap Aura Play / Pause & current track -->
+        <service
+            android:name=".playback.AuraPlaybackTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_play"
+            android:label="Aura Play"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Optional Screen-Off Driving Mode "Hey Aura" foreground wake service -->
+        <service
+            android:name=".voice.AuraWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!--
           Hands the Replay poster to whichever app the user picks to send it

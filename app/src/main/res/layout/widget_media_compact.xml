@@ -40,6 +40,18 @@
         android:contentDescription="@string/widget_artwork"
         android:scaleType="fitXY" />
 
+    <!-- Top-Left Aura Voice Mic Button -->
+    <ImageView
+        android:id="@+id/widget_voice_mic"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="10dp"
+        android:background="@drawable/widget_brand_badge_bg"
+        android:contentDescription="@string/voice_command_hint"
+        android:padding="5dp"
+        android:src="@drawable/ic_voice_shortcut" />
+
     <!-- Top-Right AuraMusic Brand Badge -->
     <LinearLayout
         android:id="@+id/widget_brand_container"

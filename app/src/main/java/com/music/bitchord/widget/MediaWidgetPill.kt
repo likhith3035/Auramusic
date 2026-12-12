@@ -14,6 +14,7 @@ import android.widget.RemoteViews
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
 import com.music.bitchord.playback.PlayerDeepLink
+import com.music.bitchord.voice.VoiceLaunchRelay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -205,6 +206,10 @@ class MediaWidgetPill : AppWidgetProvider() {
 
             val open = openPlayer(context)
             views.setOnClickPendingIntent(R.id.widget_pill, open)
+            views.setOnClickPendingIntent(
+                R.id.widget_voice_mic,
+                VoiceLaunchRelay.buildLaunchPendingIntent(context, requestCode = 96),
+            )
 
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)

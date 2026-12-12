@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Tune
@@ -185,7 +186,10 @@ import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import java.util.Locale
 
@@ -248,6 +252,7 @@ fun SettingsScreen(
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
+    val liveVisualizerEnabled by AppSettings.liveVisualizerEnabled.collectAsStateWithLifecycle()
     val legacyMeshGradient by AppSettings.legacyMeshGradient.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
@@ -327,9 +332,19 @@ fun SettingsScreen(
     // somebody open the screen to find out whether they are still in one.
     val party by ListenTogether.state.collectAsStateWithLifecycle()
 
-    // Filters the rows below — see [SettingsSearch]. Blank shows everything,
-    // exactly as if the field weren't there.
+    // Debounced so typing the first character or a fast word doesn't force synchronous
+    // composition of all settings groups during IME keyboard animation.
     var searchQuery by remember { mutableStateOf("") }
+    var activeSearchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) {
+            activeSearchQuery = ""
+        } else {
+            delay(100)
+            activeSearchQuery = trimmed
+        }
+    }
     var picking by remember { mutableStateOf<QualityTarget?>(null) }
     var pickingDownloadQuality by remember { mutableStateOf(false) }
     var pickingAutomixPerformance by remember { mutableStateOf(false) }
@@ -403,7 +418,12 @@ fun SettingsScreen(
         backupScope.launch {
             importStatus = Backup.importFrom(context, source).fold(
                 onSuccess = {
-                    context.getString(R.string.import_succeeded, context.countOfMonths(it.months), it.from)
+                    val base = context.getString(R.string.import_succeeded, context.countOfMonths(it.months), it.from)
+                    if (it.localPlaylists > 0) {
+                        "$base · ${it.localPlaylists} local playlist${if (it.localPlaylists == 1) "" else "s"}"
+                    } else {
+                        base
+                    }
                 },
                 onFailure = {
                     context.getString(R.string.import_failed, it.message ?: context.getString(R.string.unknown_error))
@@ -424,14 +444,14 @@ fun SettingsScreen(
     // Made fresh on every pass rather than remembered: it tallies the rows
     // that answered to the query, and that tally has to start from zero each
     // time the query changes.
-    val search = SettingsSearch(searchQuery)
+    val search = SettingsSearch(activeSearchQuery)
 
     // What is left after a keystroke is a different list, and the offset the
     // last one was scrolled to means nothing in it.
     val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
     var isFirstSearchComposition by remember { mutableStateOf(true) }
-    LaunchedEffect(searchQuery) {
-        if (isFirstSearchComposition && searchQuery.isEmpty()) {
+    LaunchedEffect(activeSearchQuery) {
+        if (isFirstSearchComposition && activeSearchQuery.isEmpty()) {
             // Skip the initial composition during Activity recreation:
             // rememberSaveable already restored the scroll position.
             isFirstSearchComposition = false
@@ -1399,6 +1419,25 @@ fun SettingsScreen(
                     )
                 }
             }
+            val liveVisualizerTitle = "Live spectrum visualizer"
+            row(liveVisualizerTitle, "visualizer", "spectrum", "equalizer", "player", "artwork") {
+                SettingsRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = liveVisualizerTitle,
+                    subtitle = "Dot-matrix frequency bars over the player sleeve while playing",
+                    trailing = {
+                        Switch(
+                            checked = liveVisualizerEnabled,
+                            onCheckedChange = AppSettings::setLiveVisualizerEnabled,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                checkedBorderColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    },
+                    onClick = { AppSettings.setLiveVisualizerEnabled(!liveVisualizerEnabled) },
+                )
+            }
             val fullScreenDetailCoverTitle = stringResource(R.string.full_screen_detail_cover)
             row(fullScreenDetailCoverTitle, "artwork", "album", "playlist", "cover") {
                 SettingsRow(
@@ -1569,6 +1608,7 @@ fun SettingsScreen(
                         onClick = onLyricsSources,
                     )
                 }
+                val bilingualLyrics by AppSettings.bilingualLyrics.collectAsStateWithLifecycle()
                 val translationLanguageTitle = stringResource(R.string.translation_language)
                 row(translationLanguageTitle, "lyrics", "translate") {
                     SettingsRow(
@@ -1579,11 +1619,32 @@ fun SettingsScreen(
                         } else {
                             translationLanguageName(
                                 translationLanguage,
-                                AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault(),
+                                com.music.bitchord.ui.utils.AppLocaleManager.activeLocale(
+                                    AppSettings.appLanguage.collectAsStateWithLifecycle().value,
+                                ),
                             )
                         },
                         trailing = { Chevron() },
                         onClick = onTranslationLanguage,
+                    )
+                }
+                val bilingualLyricsTitle = stringResource(R.string.bilingual_lyrics)
+                row(bilingualLyricsTitle, "lyrics", "bilingual", "dual", "translation") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Translate,
+                        title = bilingualLyricsTitle,
+                        subtitle = stringResource(R.string.bilingual_lyrics_subtitle),
+                        trailing = {
+                            Switch(
+                                checked = bilingualLyrics,
+                                onCheckedChange = AppSettings::setBilingualLyrics,
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        },
+                        onClick = { AppSettings.setBilingualLyrics(!bilingualLyrics) },
                     )
                 }
             }
@@ -1705,7 +1766,9 @@ fun SettingsScreen(
         val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
         var cachedFootprint by remember { mutableStateOf<Pair<Int, Long>?>(null) }
         LaunchedEffect(showCacheFolder, confirmClearSongCache) {
-            val songs = runCatching { AudioCache.cachedSongs() }.getOrDefault(emptyList())
+            val songs = withContext(Dispatchers.IO) {
+                runCatching { AudioCache.cachedSongs() }.getOrDefault(emptyList())
+            }
             cachedFootprint = songs.size to songs.sumOf { it.bytes }
         }
         SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
@@ -2012,8 +2075,10 @@ fun SettingsScreen(
         SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
             val appLanguageTitle = stringResource(R.string.app_language)
             row(appLanguageTitle, "locale", "translate") {
-                val selectedLanguage = AppCompatDelegate.getApplicationLocales().get(0)?.language
-                    ?: Locale.getDefault().language
+                val savedAppLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
+                val selectedLanguage = remember(savedAppLanguage) {
+                    com.music.bitchord.ui.utils.AppLocaleManager.activeLanguageCode(Locale.getDefault().language)
+                }
                 SettingsRow(
                     icon = Icons.Rounded.Language,
                     title = appLanguageTitle,
@@ -2083,6 +2148,19 @@ fun SettingsScreen(
                     title = "Welcome walkthrough",
                     subtitle = "Replay welcome, display name, look & sign-in setup",
                     onClick = { com.music.bitchord.AuraIntroLauncher.replayOnboarding.value = true },
+                )
+            }
+            row("Rate AuraMusic / Feedback", "rate", "review", "stars", "feedback", "experience", "about") {
+                val savedStars by AppSettings.experienceRating.collectAsStateWithLifecycle()
+                SettingsRow(
+                    icon = Icons.Rounded.Star,
+                    title = "Rate Your Experience",
+                    subtitle = if (savedStars in 1..5) {
+                        "Rated $savedStars/5 ★ · Tap to update or share feedback"
+                    } else {
+                        "Share 1–5★ feedback and how you found AuraMusic"
+                    },
+                    onClick = { com.music.bitchord.AuraIntroLauncher.openExperienceDialog.value = true },
                 )
             }
             row("Engineering & Innovation Log", "changelog", "updates", "features", "build", "timeline", "what's new", "fixes", "log", "about") {
@@ -2369,51 +2447,53 @@ fun SettingsScreen(
                     onListenTogether = onListenTogether,
                     onOpenTastePicker = { showTasteEditor = true },
                     modifier = modifier,
-                    searchResultsContent = if (searchQuery.isNotBlank()) {
+                    searchPending = searchQuery.isNotBlank() && activeSearchQuery.isBlank(),
+                    searchLazyContent = if (activeSearchQuery.isNotBlank()) {
                         {
-                            audioQualityGroup()
-                            playbackGroup()
-                            appearanceGroup()
-                            performanceGroup()
-                            contentPreferencesGroup()
-                            downloadsGroup()
-                            storageGroup()
-                            localMusicGroup()
-                            networkEconomyGroup()
-                            accountGroup()
-                            auraAiGroup()
-                            advancedOptionsGroup()
-                            aboutGroup()
-                            yourDataGroup()
-                            miscGroup()
-                            languageGroup()
-                            if (!search.anyMatch) {
-                                SettingsGroup(topSpacing = 14.dp) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 20.dp, vertical = 24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text(
-                                            text = "No settings found for \"${searchQuery.trim()}\"",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "Try searching quality, taste, theme, cache, or updates.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Spacer(Modifier.height(10.dp))
-                                        TextButton(onClick = { searchQuery = "" }) {
-                                            Text("Clear search")
+                            item(key = "s_audio") { audioQualityGroup() }
+                            item(key = "s_playback") { playbackGroup() }
+                            item(key = "s_appearance") { appearanceGroup() }
+                            item(key = "s_perf") { performanceGroup() }
+                            item(key = "s_content") { contentPreferencesGroup() }
+                            item(key = "s_downloads") { downloadsGroup() }
+                            item(key = "s_storage") { storageGroup() }
+                            item(key = "s_local") { localMusicGroup() }
+                            item(key = "s_network") { networkEconomyGroup() }
+                            item(key = "s_account") { accountGroup() }
+                            item(key = "s_ai") { auraAiGroup() }
+                            item(key = "s_adv") { advancedOptionsGroup() }
+                            item(key = "s_about") { aboutGroup() }
+                            item(key = "s_data") { yourDataGroup() }
+                            item(key = "s_misc") { miscGroup() }
+                            item(key = "s_lang") { languageGroup() }
+                            item(key = "s_empty") {
+                                if (!search.anyMatch) {
+                                    SettingsGroup(topSpacing = 14.dp) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Text(
+                                                text = "No settings found for \"$activeSearchQuery\"",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "Try searching quality, taste, theme, cache, or updates.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            TextButton(onClick = { searchQuery = "" }) {
+                                                Text("Clear search")
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(32.dp))
                         }
                     } else null,
                 )

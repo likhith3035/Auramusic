@@ -238,6 +238,7 @@ object AppSettings {
      */
     val exportDownloads = MutableStateFlow(true)
     val downloadLikedSongs = MutableStateFlow(false)
+    val autoDownloadPlaylists = MutableStateFlow<Set<String>>(emptySet())
     val newReleaseAlertsEnabled = MutableStateFlow(true)
     val newReleaseAlertFrequencyHours = MutableStateFlow(12)
 
@@ -435,6 +436,18 @@ object AppSettings {
     /** Optional nickname set during onboarding or taste personalization. */
     val listenerNickname = MutableStateFlow("")
 
+    /** Optional user-selected install/referral channel (e.g. github, friend_share). */
+    val installSource = MutableStateFlow("")
+
+    /** True once the existing-user Experience/Rating popup was submitted or dismissed. */
+    val experiencePromptDone = MutableStateFlow(false)
+
+    /** Last submitted 1-5 star rating on this device (0 if not rated yet). */
+    val experienceRating = MutableStateFlow(0)
+
+    /** Cumulative app launches on this device to time the experience popup gracefully. */
+    val appSessionCount = MutableStateFlow(0)
+
     /** Epoch millis of the most recent successful backup export on this device. */
     val lastBackupTimestampMs = MutableStateFlow(0L)
 
@@ -528,6 +541,8 @@ object AppSettings {
     /** Positive values delay synced lyrics; negative values bring them forward. */
     val lyricsOffsetMs = MutableStateFlow(0)
 
+    val appLanguage = MutableStateFlow("")
+
     /**
      * Which language the lyrics translate button translates *into*.
      *
@@ -538,6 +553,13 @@ object AppSettings {
      * happened to be reading the day the setting was written.
      */
     val translationLanguage = MutableStateFlow("")
+
+    /**
+     * When enabled alongside synced lyrics, automatically translates lyrics into the chosen
+     * language (or active app language such as Telugu) and displays both original karaoke
+     * lyrics and translated lines together in real time.
+     */
+    val bilingualLyrics = MutableStateFlow(false)
 
     /**
      * Plays a looping video behind the cover art on the player when one is
@@ -589,6 +611,10 @@ object AppSettings {
      * [NowPlayingScreen][com.music.bitchord.ui.player.NowPlayingScreen].
      */
     val fullBleedArtwork = MutableStateFlow(true)
+    val liveVisualizerEnabled = MutableStateFlow(false)
+    val playerQuickTiles = MutableStateFlow(com.music.bitchord.data.settings.PlayerQuickTile.defaultActive)
+    val playerQuickTilesVisibleCount = MutableStateFlow(com.music.bitchord.data.settings.PlayerQuickTile.DEFAULT_VISIBLE_COUNT)
+    val playerQuickTileIcons = MutableStateFlow<Map<com.music.bitchord.data.settings.PlayerQuickTile, String>>(emptyMap())
 
     /**
      * Puts v1.5's backdrop back on the player: four quantised blobs drifting
@@ -927,6 +953,7 @@ object AppSettings {
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
+        autoDownloadPlaylists.value = readAutoDownloadPlaylists()
         if (!prefs.contains(KEY_EXPORT_DOWNLOADS_V2_SET)) {
             prefs.edit()
                 .putBoolean(KEY_EXPORT_DOWNLOADS_V2_SET, true)
@@ -1006,6 +1033,12 @@ object AppSettings {
         lastSeenWhatsNewVersion.value = prefs.getInt(KEY_LAST_SEEN_WHATS_NEW_VERSION, 0)
         startupChimeEnabled.value = prefs.getBoolean(KEY_STARTUP_CHIME, true)
         listenerNickname.value = prefs.getString(KEY_LISTENER_NICKNAME, "") ?: ""
+        installSource.value = prefs.getString(KEY_INSTALL_SOURCE, "") ?: ""
+        experiencePromptDone.value = prefs.getBoolean(KEY_EXPERIENCE_PROMPT_DONE, false)
+        experienceRating.value = prefs.getInt(KEY_EXPERIENCE_RATING, 0)
+        val nextSessions = prefs.getInt(KEY_APP_SESSION_COUNT, 0) + 1
+        appSessionCount.value = nextSessions
+        prefs.edit().putInt(KEY_APP_SESSION_COUNT, nextSessions).apply()
         lastBackupTimestampMs.value = prefs.getLong(KEY_LAST_BACKUP_TIMESTAMP_MS, 0L)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         val savedShuffleModeStr = prefs.getString(KEY_SHUFFLE_MODE, null)
@@ -1063,6 +1096,8 @@ object AppSettings {
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
+        bilingualLyrics.value = prefs.getBoolean(KEY_BILINGUAL_LYRICS, false)
+        appLanguage.value = prefs.getString(KEY_APP_LANGUAGE, "").orEmpty()
         if (highPerformanceMode.value) {
             reduceAnimation.value = false
             reduceDynamicBlur.value = false
@@ -1072,6 +1107,34 @@ object AppSettings {
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
         prioritizeSpotifyCanvas.value = prefs.getBoolean(KEY_PRIORITIZE_SPOTIFY_CANVAS, false)
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
+        liveVisualizerEnabled.value = prefs.getBoolean(KEY_LIVE_VISUALIZER, false)
+        val rawQuickTiles = prefs.getString(KEY_PLAYER_QUICK_TILES, null)
+        val rawVisibleCount = prefs.getInt(
+            KEY_PLAYER_QUICK_TILES_VISIBLE_COUNT,
+            com.music.bitchord.data.settings.PlayerQuickTile.DEFAULT_VISIBLE_COUNT,
+        )
+        if (!prefs.getBoolean(KEY_PLAYER_QUICK_TILES_OPTB_MIGRATED, false)) {
+            val isLegacyDefaultOrder = rawQuickTiles == null ||
+                rawQuickTiles == "like,download,sleep_timer,dj_mode,share,voice,more"
+            val editor = prefs.edit().putBoolean(KEY_PLAYER_QUICK_TILES_OPTB_MIGRATED, true)
+            if (isLegacyDefaultOrder) {
+                editor.remove(KEY_PLAYER_QUICK_TILES)
+                if (rawVisibleCount == 5) {
+                    editor.remove(KEY_PLAYER_QUICK_TILES_VISIBLE_COUNT)
+                }
+            }
+            editor.apply()
+        }
+        playerQuickTiles.value = com.music.bitchord.data.settings.PlayerQuickTile.decodeOrder(
+            prefs.getString(KEY_PLAYER_QUICK_TILES, null),
+        )
+        playerQuickTilesVisibleCount.value = prefs.getInt(
+            KEY_PLAYER_QUICK_TILES_VISIBLE_COUNT,
+            com.music.bitchord.data.settings.PlayerQuickTile.DEFAULT_VISIBLE_COUNT,
+        ).coerceIn(0, com.music.bitchord.data.settings.PlayerQuickTile.entries.size)
+        playerQuickTileIcons.value = com.music.bitchord.data.settings.PlayerQuickTile.decodeIconOverrides(
+            prefs.getString(KEY_PLAYER_QUICK_TILE_ICONS, null),
+        )
         legacyMeshGradient.value = prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
@@ -1364,6 +1427,21 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_DOWNLOAD_LIKED_SONGS, value).apply()
     }
 
+    fun toggleAutoDownloadPlaylist(browseId: String): Boolean {
+        val clean = browseId.trim()
+        if (clean.isEmpty()) return false
+        val current = autoDownloadPlaylists.value
+        val updated = if (clean in current) current - clean else current + clean
+        autoDownloadPlaylists.value = updated
+        prefs.edit().putStringSet(KEY_AUTO_DOWNLOAD_PLAYLISTS, updated).apply()
+        return clean in updated
+    }
+
+    private fun readAutoDownloadPlaylists(): Set<String> =
+        prefs.getStringSet(KEY_AUTO_DOWNLOAD_PLAYLISTS, emptySet()).orEmpty()
+            .filter { it.isNotBlank() }
+            .toSet()
+
     fun setCrossfadeSeconds(value: Int) {
         crossfadeSeconds.value = value
         prefs.edit().putInt(KEY_CROSSFADE, value).apply()
@@ -1556,6 +1634,23 @@ object AppSettings {
         val cleaned = value.trim()
         listenerNickname.value = cleaned
         prefs.edit().putString(KEY_LISTENER_NICKNAME, cleaned).apply()
+    }
+
+    fun setInstallSource(value: String) {
+        val cleaned = value.trim()
+        installSource.value = cleaned
+        prefs.edit().putString(KEY_INSTALL_SOURCE, cleaned).apply()
+    }
+
+    fun setExperiencePromptDone(done: Boolean) {
+        experiencePromptDone.value = done
+        prefs.edit().putBoolean(KEY_EXPERIENCE_PROMPT_DONE, done).apply()
+    }
+
+    fun setExperienceRating(stars: Int) {
+        val clamped = stars.coerceIn(0, 5)
+        experienceRating.value = clamped
+        prefs.edit().putInt(KEY_EXPERIENCE_RATING, clamped).apply()
     }
 
     fun setLastBackupTimestampMs(value: Long) {
@@ -1841,6 +1936,19 @@ object AppSettings {
         prefs.edit().putString(KEY_TRANSLATION_LANGUAGE, value).apply()
     }
 
+    /** Enables or disables dual-language synced karaoke lyrics (original + translation below). */
+    fun setBilingualLyrics(value: Boolean) {
+        bilingualLyrics.value = value
+        prefs.edit().putBoolean(KEY_BILINGUAL_LYRICS, value).apply()
+    }
+
+    /** Persists the selected in-app UI language tag (e.g. "te", "hi", "en"), or blank for system default. */
+    fun setAppLanguage(value: String) {
+        val normalized = value.trim()
+        appLanguage.value = normalized
+        prefs.edit().putString(KEY_APP_LANGUAGE, normalized).commit()
+    }
+
     fun setSyncedLyrics(value: Boolean) {
         syncedLyrics.value = value
         prefs.edit().putBoolean(KEY_SYNCED_LYRICS, value).apply()
@@ -1986,6 +2094,54 @@ object AppSettings {
     fun setFullBleedArtwork(value: Boolean) {
         fullBleedArtwork.value = value
         prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value).apply()
+    }
+
+    fun setLiveVisualizerEnabled(value: Boolean) {
+        liveVisualizerEnabled.value = value
+        prefs.edit().putBoolean(KEY_LIVE_VISUALIZER, value).apply()
+    }
+
+    fun setPlayerQuickTiles(tiles: List<com.music.bitchord.data.settings.PlayerQuickTile>) {
+        val normalized = tiles.distinct()
+            .ifEmpty { listOf(com.music.bitchord.data.settings.PlayerQuickTile.MORE) }
+        playerQuickTiles.value = normalized
+        prefs.edit().putString(
+            KEY_PLAYER_QUICK_TILES,
+            com.music.bitchord.data.settings.PlayerQuickTile.encodeOrder(normalized),
+        ).apply()
+    }
+
+    fun setPlayerQuickTilesVisibleCount(count: Int) {
+        val clamped = if (count <= 0) 0 else count.coerceIn(3, 8)
+        playerQuickTilesVisibleCount.value = clamped
+        prefs.edit().putInt(KEY_PLAYER_QUICK_TILES_VISIBLE_COUNT, clamped).apply()
+    }
+
+    fun setPlayerQuickTileIcon(tile: com.music.bitchord.data.settings.PlayerQuickTile, variantId: String) {
+        val variants = com.music.bitchord.data.settings.PlayerQuickTile.iconVariantsFor(tile)
+        val next = playerQuickTileIcons.value.toMutableMap()
+        if (variants.isEmpty() || variantId !in variants || variantId == variants.first()) {
+            next.remove(tile)
+        } else {
+            next[tile] = variantId
+        }
+        playerQuickTileIcons.value = next
+        prefs.edit().putString(
+            KEY_PLAYER_QUICK_TILE_ICONS,
+            com.music.bitchord.data.settings.PlayerQuickTile.encodeIconOverrides(next),
+        ).apply()
+    }
+
+    fun resetPlayerQuickTiles() {
+        playerQuickTiles.value = com.music.bitchord.data.settings.PlayerQuickTile.defaultActive
+        playerQuickTilesVisibleCount.value = com.music.bitchord.data.settings.PlayerQuickTile.DEFAULT_VISIBLE_COUNT
+        playerQuickTileIcons.value = emptyMap()
+        prefs.edit()
+            .remove(KEY_PLAYER_QUICK_TILES)
+            .remove(KEY_PLAYER_QUICK_TILES_VISIBLE_COUNT)
+            .remove(KEY_PLAYER_QUICK_TILE_ICONS)
+            .putBoolean(KEY_PLAYER_QUICK_TILES_OPTB_MIGRATED, true)
+            .apply()
     }
 
     fun setLegacyMeshGradient(value: Boolean) {
@@ -2548,6 +2704,7 @@ object AppSettings {
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
+    private const val KEY_AUTO_DOWNLOAD_PLAYLISTS = "auto_download_playlists"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_EXPORT_DOWNLOADS_V2_SET = "export_downloads_v2_set"
     private const val KEY_LOSSLESS = "lossless_audio"
@@ -2632,11 +2789,18 @@ private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
+    private const val KEY_BILINGUAL_LYRICS = "bilingual_lyrics"
+    private const val KEY_APP_LANGUAGE = "app_language"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"
     private const val KEY_PRIORITIZE_SPOTIFY_CANVAS = "prioritize_spotify_canvas"
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
+    private const val KEY_LIVE_VISUALIZER = "live_visualizer_enabled"
+    private const val KEY_PLAYER_QUICK_TILES = "player_quick_tiles_order"
+    private const val KEY_PLAYER_QUICK_TILES_VISIBLE_COUNT = "player_quick_tiles_visible_count"
+    private const val KEY_PLAYER_QUICK_TILE_ICONS = "player_quick_tile_icon_variants"
+    private const val KEY_PLAYER_QUICK_TILES_OPTB_MIGRATED = "player_quick_tiles_optb_migrated"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
@@ -2705,6 +2869,10 @@ private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_INCLUDE_BETA_UPDATES = "include_beta_updates"
     private const val KEY_STARTUP_CHIME = "startup_chime_enabled"
     private const val KEY_LISTENER_NICKNAME = "listener_nickname"
+    private const val KEY_INSTALL_SOURCE = "install_source"
+    private const val KEY_EXPERIENCE_PROMPT_DONE = "experience_prompt_done"
+    private const val KEY_EXPERIENCE_RATING = "experience_rating"
+    private const val KEY_APP_SESSION_COUNT = "app_session_count"
     private const val KEY_LAST_BACKUP_TIMESTAMP_MS = "last_backup_timestamp_ms"
 
     const val CURRENT_WHATS_NEW_VERSION = 6

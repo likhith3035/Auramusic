@@ -2,6 +2,7 @@ package com.music.bitchord.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +77,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.taste.MusicTasteStore
 import com.music.bitchord.data.telemetry.AuraAnalytics
 import com.music.bitchord.ui.components.AuraWaveformBrandMark
+import com.music.bitchord.ui.components.InlineInstallSourceDropdown
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.theme.NothingThemeTokens
@@ -86,7 +89,7 @@ private enum class OnboardingStep {
 
 /**
  * First-run welcome and onboarding wizard for AuraMusic:
- * Step 1 greets the listener and captures an optional display/party name.
+ * Step 1 greets the listener, requires a display/party name, and optionally records how they found AuraMusic.
  * Step 2 highlights free YouTube Music account unlock perks with instant Guest fallback.
  */
 @Composable
@@ -98,28 +101,49 @@ fun AuraOnboardingScreen(
     val nothingOsMode by AppSettings.nothingOsMode.collectAsStateWithLifecycle()
     val startupChime by AppSettings.startupChimeEnabled.collectAsStateWithLifecycle()
     val initialNickname by AppSettings.listenerNickname.collectAsStateWithLifecycle()
+    val initialInstallSource by AppSettings.installSource.collectAsStateWithLifecycle()
 
     var step by remember { mutableStateOf(OnboardingStep.WELCOME_AND_NAME) }
     var nickname by remember(initialNickname) {
         mutableStateOf(initialNickname.ifBlank { ListenTogether.nickname() })
     }
+    var installSource by remember(initialInstallSource) {
+        mutableStateOf(initialInstallSource)
+    }
+    var showNameError by remember { mutableStateOf(false) }
     var lastReportedName by remember { mutableStateOf("") }
+    var lastReportedInstallSource by remember { mutableStateOf("") }
 
     val focusManager = LocalFocusManager.current
 
     fun persistProfile() {
         val cleaned = nickname.trim().take(40)
+        val cleanedSource = installSource.trim()
         AppSettings.setListenerNickname(cleaned)
+        AppSettings.setInstallSource(cleanedSource)
         if (cleaned.isNotBlank()) {
             ListenTogether.setNickname(cleaned)
-            if (cleaned != lastReportedName) {
+            if (cleaned != lastReportedName || cleanedSource != lastReportedInstallSource) {
                 lastReportedName = cleaned
-                AuraAnalytics.trackListenerNamed(cleaned, source = "onboarding")
+                AuraAnalytics.trackListenerNamed(
+                    name = cleaned,
+                    source = "onboarding",
+                    installSource = cleanedSource,
+                )
             }
+        }
+        if (cleanedSource.isNotBlank() && cleanedSource != lastReportedInstallSource) {
+            lastReportedInstallSource = cleanedSource
+            AuraAnalytics.trackInstallSource(cleanedSource)
         }
     }
 
     fun finishOnboarding(signIn: Boolean) {
+        if (nickname.trim().isBlank()) {
+            step = OnboardingStep.WELCOME_AND_NAME
+            showNameError = true
+            return
+        }
         persistProfile()
         AuraAnalytics.trackOnboardingChoice(if (signIn) "signed_in" else "guest")
         AppSettings.setOnboardingCompleted(true)
@@ -130,7 +154,7 @@ fun AuraOnboardingScreen(
         if (step == OnboardingStep.CONNECT) {
             step = OnboardingStep.WELCOME_AND_NAME
         } else {
-            finishOnboarding(signIn = false)
+            showNameError = true
         }
     }
 
@@ -147,9 +171,10 @@ fun AuraOnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
-            // Segmented progress bar + Back / Skip header
+            // Segmented progress bar + Back header (no Skip on Name step)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -195,16 +220,7 @@ fun AuraOnboardingScreen(
                     } else {
                         Spacer(Modifier.size(36.dp))
                     }
-
-                    TextButton(
-                        onClick = { finishOnboarding(signIn = false) },
-                    ) {
-                        Text(
-                            text = "Skip",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    Spacer(Modifier.size(36.dp))
                 }
             }
 
@@ -222,14 +238,25 @@ fun AuraOnboardingScreen(
                     OnboardingStep.WELCOME_AND_NAME -> {
                         WelcomeNameStep(
                             nickname = nickname,
-                            onNicknameChange = { nickname = it.take(40) },
+                            showNameError = showNameError,
+                            onNicknameChange = {
+                                nickname = it.take(40)
+                                if (it.isNotBlank()) showNameError = false
+                            },
+                            installSource = installSource,
+                            onInstallSourceChange = { installSource = it },
                             nothingOsMode = nothingOsMode,
                             startupChime = startupChime,
                             onStartupChimeChange = AppSettings::setStartupChimeEnabled,
                             onContinue = {
-                                focusManager.clearFocus()
-                                persistProfile()
-                                step = OnboardingStep.CONNECT
+                                if (nickname.trim().isBlank()) {
+                                    showNameError = true
+                                } else {
+                                    showNameError = false
+                                    focusManager.clearFocus()
+                                    persistProfile()
+                                    step = OnboardingStep.CONNECT
+                                }
                             },
                         )
                     }
@@ -252,7 +279,10 @@ fun AuraOnboardingScreen(
 @Composable
 private fun WelcomeNameStep(
     nickname: String,
+    showNameError: Boolean,
     onNicknameChange: (String) -> Unit,
+    installSource: String,
+    onInstallSourceChange: (String) -> Unit,
     nothingOsMode: Boolean,
     startupChime: Boolean,
     onStartupChimeChange: (Boolean) -> Unit,
@@ -262,6 +292,14 @@ private fun WelcomeNameStep(
     val ctaBg = if (nothingOsMode) NothingThemeTokens.Red else Color.White
     val ctaContent = if (nothingOsMode) Color.White else Color(0xFF0A0B0F)
     val fieldAccent = if (nothingOsMode) NothingThemeTokens.Red else Color.White
+    val hasValidName = nickname.trim().isNotBlank()
+    val focusManager = LocalFocusManager.current
+
+    val ctaContainerColor by animateColorAsState(
+        targetValue = if (hasValidName) ctaBg else ctaBg.copy(alpha = 0.42f),
+        animationSpec = tween(180),
+        label = "cta_bg_color",
+    )
 
     Column(
         modifier = Modifier
@@ -270,12 +308,12 @@ private fun WelcomeNameStep(
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         AuraWaveformBrandMark(
             width = 148.dp,
-            height = 80.dp,
+            height = 78.dp,
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             text = "Welcome to AuraMusic",
             style = MaterialTheme.typography.headlineMedium,
@@ -292,13 +330,24 @@ private fun WelcomeNameStep(
             lineHeight = 20.sp,
         )
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
         OutlinedTextField(
             value = nickname,
             onValueChange = onNicknameChange,
-            label = { Text("Your nickname (optional)") },
-            placeholder = { Text("Used in greetings, parties & anonymous stats") },
+            label = { Text("Your name") },
+            placeholder = { Text("Enter your name or nickname") },
+            isError = showNameError,
+            supportingText = if (showNameError) {
+                {
+                    Text(
+                        text = "Please enter your name to continue",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            } else {
+                null
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onContinue() }),
@@ -306,6 +355,7 @@ private fun WelcomeNameStep(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Color(0xFF14151B),
                 unfocusedContainerColor = Color(0xFF14151B),
+                errorContainerColor = Color(0xFF14151B),
                 focusedBorderColor = fieldAccent,
                 unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
                 focusedTextColor = Color.White,
@@ -317,13 +367,22 @@ private fun WelcomeNameStep(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Only this nickname is shown in greetings, parties, and anonymous app analytics.",
+            text = "Shown in greetings, Replay cards, and Party Mode rooms.",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.52f),
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
+
+        InlineInstallSourceDropdown(
+            selectedId = installSource,
+            onSelect = onInstallSourceChange,
+            accentColor = fieldAccent,
+            onBeforeExpand = { focusManager.clearFocus() },
+        )
+
+        Spacer(Modifier.height(14.dp))
 
         Surface(
             color = if (nothingOsMode) NothingThemeTokens.Surface else Color(0xFF14151B),
@@ -374,7 +433,7 @@ private fun WelcomeNameStep(
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(22.dp))
 
         Button(
             onClick = {
@@ -383,7 +442,7 @@ private fun WelcomeNameStep(
             },
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
-                containerColor = ctaBg,
+                containerColor = ctaContainerColor,
                 contentColor = ctaContent,
             ),
             modifier = Modifier
