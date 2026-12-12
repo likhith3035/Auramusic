@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import com.music.bitchord.data.link.ParsedYouTubeLink
+import com.music.bitchord.data.link.SharedPlaylistPayload
 import com.music.bitchord.data.link.YouTubeLinkKind
 import com.music.bitchord.data.link.YouTubeLinkParser
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +24,10 @@ sealed interface LinkRequest {
     ) : LinkRequest
 
     /** An album, playlist or artist page, by browse id. */
-    data class Page(val browseId: String) : LinkRequest
+    data class Page(val browseId: String, val creatorName: String? = null) : LinkRequest
+
+    /** A self-contained shared local/imported playlist (`auramusic://playlist?d=...`). */
+    data class SharedPlaylist(val payload: SharedPlaylistPayload) : LinkRequest
 
     /**
      * Words rather than an id: "play Blinding Lights", or a shared search URL.
@@ -123,7 +127,8 @@ object MusicLink {
                     isLive = parsed.kind == YouTubeLinkKind.LIVE,
                 )
             }
-        YouTubeLinkKind.PAGE -> parsed.browseId?.let(LinkRequest::Page)
+        YouTubeLinkKind.PAGE -> parsed.sharedPlaylist?.let { LinkRequest.SharedPlaylist(it) }
+            ?: parsed.browseId?.let { LinkRequest.Page(it, creatorName = parsed.creatorName) }
         YouTubeLinkKind.SEARCH -> parsed.searchQuery?.let { LinkRequest.Search(it, play = false) }
     }
 }

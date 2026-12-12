@@ -75,4 +75,27 @@ class MusicLinkTest {
             req,
         )
     }
+
+    @Test
+    fun parsesAuraMusicCustomSchemeAndShareDomainLinks() {
+        assertEquals(
+            LinkRequest.Track(
+                videoId = "dQw4w9WgXcQ",
+                startPositionMs = 90_000L,
+                playlistBrowseId = null,
+                isShort = false,
+                isLive = false,
+            ),
+            MusicLink.parseText("auramusic://watch?v=dQw4w9WgXcQ&t=90"),
+        )
+        assertEquals(
+            LinkRequest.Page("VLPLtest99"),
+            MusicLink.parseText("https://auramusic-kjov.onrender.com/playlist?list=PLtest99"),
+        )
+        assertEquals(
+            LinkRequest.Page("UCchannel12"),
+            MusicLink.parseText("auramusic://channel/UCchannel12"),
+        )
+        assertNull(MusicLink.parseText("auramusic://party/AUR492"))
+    }
 }

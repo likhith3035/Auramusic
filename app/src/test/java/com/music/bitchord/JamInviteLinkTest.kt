@@ -586,5 +586,20 @@ class JamInviteLinkTest {
         assertEquals("Job A's late publication must be dropped", "https://server-b.example.com", currentEffective)
         assertEquals(ServerConnectionState.CustomOnline(25L), currentState)
     }
+
+    @Test
+    fun `extracts invite from shared WhatsApp or plain text`() {
+        val shared = "https://auramusic-kjov.onrender.com/invite/AB12CD\n\nJoin my AuraMusic party with code AB12CD"
+        val parsed = JamInviteLink.parseInviteFromText(shared)
+        assertEquals("AB12CD", parsed?.code)
+        assertEquals("https://auramusic-kjov.onrender.com", parsed?.serverUrl)
+
+        val schemeShared = "Tap to join: auramusic://party/xy98zt!"
+        val schemeParsed = JamInviteLink.parseInviteFromText(schemeShared)
+        assertEquals("XY98ZT", schemeParsed?.code)
+        assertNull(schemeParsed?.serverUrl)
+
+        assertNull(JamInviteLink.parseInviteFromText("Just some random text without a party link"))
+    }
 }
 

@@ -32,6 +32,10 @@ data class ParsedYouTubeLink(
     val playlistBrowseId: String? = null,
     val searchQuery: String? = null,
     val startSeconds: Long = 0L,
+    /** Creator/curator name carried on shared AuraMusic playlist or collection URLs (`?by=...`). */
+    val creatorName: String? = null,
+    /** Self-contained shared local/imported playlist payload (`?d=...`). */
+    val sharedPlaylist: SharedPlaylistPayload? = null,
 )
 
 object YouTubeLinkParser {
@@ -43,8 +47,26 @@ object YouTubeLinkParser {
         "music.youtube.com",
         "youtube-nocookie.com",
     )
+    private val AURA_HOSTS = setOf(
+        "auramusic-web-psi.vercel.app",
+        "auramusic-kjov.onrender.com",
+        "bitchord.kushagrasingh.in",
+    )
+    @kotlin.concurrent.Volatile
+    private var registeredShareHosts: Set<String> = emptySet()
 
-    private val URL_WITH_SCHEME = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+    /** Registers custom AuraMusic web share hosts (e.g. deployed Vercel domains) for link parsing. */
+    fun registerShareHosts(vararg hosts: String) {
+        val normalized = hosts
+            .map { it.trim().lowercase().removePrefix("www.") }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (normalized.isNotEmpty()) {
+            registeredShareHosts = registeredShareHosts + normalized
+        }
+    }
+
+    private val URL_WITH_SCHEME = Regex("""(?:https?|auramusic)://[^\s<>"']+""", RegexOption.IGNORE_CASE)
     private val BARE_YOUTUBE_URL = Regex(
         """(?<![@\w/.-])((?:www\.|m\.|music\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be)/\S+)""",
         RegexOption.IGNORE_CASE,
@@ -155,11 +177,22 @@ object YouTubeLinkParser {
     }
 
     private fun parseComponents(parts: UrlParts): ParsedYouTubeLink? {
+        val scheme = parts.scheme.lowercase()
         val host = parts.host.lowercase().removePrefix("www.")
-        if (host !in SUPPORTED_HOSTS) return null
+        val isAuraScheme = scheme == "auramusic"
+        val isAuraWeb = !isAuraScheme && (host in AURA_HOSTS || host in registeredShareHosts)
+        val isYouTube = !isAuraScheme && host in SUPPORTED_HOSTS
+        if (!isAuraScheme && !isAuraWeb && !isYouTube) return null
+
+        val allowedSchemeRoutes = setOf("watch", "playlist", "browse", "channel", "search", "results")
+        if (isAuraScheme && host !in allowedSchemeRoutes) return null
+
+        val effectiveSegments = if (isAuraScheme) listOf(host) + parts.segments else parts.segments
 
         val listId = parts.query["list"]?.trim().orEmpty()
         val playlistBrowseId = toPlaylistBrowseId(listId)
+        val creatorName = parts.query["by"]?.trim()?.take(60)?.takeIf { it.isNotEmpty() }
+        val sharedPlaylist = (parts.query["d"] ?: parts.fragmentParams["d"])?.let(SharedPlaylistPayload::decode)
         val startSeconds = listOfNotNull(
             parts.query["t"],
             parts.query["start"],
@@ -168,8 +201,8 @@ object YouTubeLinkParser {
             parseTimestampSeconds(param).takeIf { it > 0L }
         } ?: 0L
 
-        if (host == "youtu.be") {
-            val videoId = parts.segments.firstOrNull()?.takeIf(::isPlausibleVideoId) ?: return null
+        if (!isAuraScheme && host == "youtu.be") {
+            val videoId = effectiveSegments.firstOrNull()?.takeIf(::isPlausibleVideoId) ?: return null
             return ParsedYouTubeLink(
                 kind = YouTubeLinkKind.TRACK,
                 rawUrl = parts.originalUrl,
@@ -180,7 +213,8 @@ object YouTubeLinkParser {
             )
         }
 
-        val first = parts.segments.firstOrNull()
+        val first = effectiveSegments.firstOrNull()
+        if (isAuraWeb && first == "invite") return null
         return when {
             first == "watch" -> {
                 val videoId = parts.query["v"]?.takeIf(::isPlausibleVideoId)
@@ -204,6 +238,15 @@ object YouTubeLinkParser {
                 }
             }
             first == "playlist" -> {
+                if (sharedPlaylist != null) {
+                    return ParsedYouTubeLink(
+                        kind = YouTubeLinkKind.PAGE,
+                        rawUrl = parts.originalUrl,
+                        canonicalUrl = parts.originalUrl,
+                        creatorName = creatorName ?: sharedPlaylist.creatorName,
+                        sharedPlaylist = sharedPlaylist,
+                    )
+                }
                 val browseId = playlistBrowseId ?: return null
                 ParsedYouTubeLink(
                     kind = YouTubeLinkKind.PAGE,
@@ -211,10 +254,11 @@ object YouTubeLinkParser {
                     canonicalUrl = parts.originalUrl,
                     browseId = browseId,
                     playlistBrowseId = browseId,
+                    creatorName = creatorName,
                 )
             }
             first == "shorts" -> {
-                val videoId = parts.segments.getOrNull(1)?.takeIf(::isPlausibleVideoId) ?: return null
+                val videoId = effectiveSegments.getOrNull(1)?.takeIf(::isPlausibleVideoId) ?: return null
                 ParsedYouTubeLink(
                     kind = YouTubeLinkKind.SHORTS,
                     rawUrl = parts.originalUrl,
@@ -224,7 +268,7 @@ object YouTubeLinkParser {
                 )
             }
             first == "live" -> {
-                val videoId = parts.segments.getOrNull(1)?.takeIf(::isPlausibleVideoId) ?: return null
+                val videoId = effectiveSegments.getOrNull(1)?.takeIf(::isPlausibleVideoId) ?: return null
                 ParsedYouTubeLink(
                     kind = YouTubeLinkKind.LIVE,
                     rawUrl = parts.originalUrl,
@@ -235,7 +279,7 @@ object YouTubeLinkParser {
                 )
             }
             first == "embed" || first == "v" -> {
-                val videoId = parts.segments.getOrNull(1)?.takeIf(::isPlausibleVideoId) ?: return null
+                val videoId = effectiveSegments.getOrNull(1)?.takeIf(::isPlausibleVideoId) ?: return null
                 ParsedYouTubeLink(
                     kind = YouTubeLinkKind.TRACK,
                     rawUrl = parts.originalUrl,
@@ -246,12 +290,13 @@ object YouTubeLinkParser {
                 )
             }
             first == "channel" || first == "browse" -> {
-                val browseId = parts.segments.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                val browseId = effectiveSegments.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
                 ParsedYouTubeLink(
                     kind = YouTubeLinkKind.PAGE,
                     rawUrl = parts.originalUrl,
                     canonicalUrl = parts.originalUrl,
                     browseId = browseId,
+                    creatorName = creatorName,
                 )
             }
             first == "search" -> {
@@ -310,6 +355,7 @@ object YouTubeLinkParser {
 
     private data class UrlParts(
         val originalUrl: String,
+        val scheme: String,
         val host: String,
         val segments: List<String>,
         val query: Map<String, String>,
@@ -319,6 +365,7 @@ object YouTubeLinkParser {
     private fun parseUrlComponents(url: String): UrlParts? {
         val schemeIdx = url.indexOf("://")
         if (schemeIdx <= 0) return null
+        val scheme = url.substring(0, schemeIdx).trim()
         val afterScheme = url.substring(schemeIdx + 3)
         val pathStart = afterScheme.indexOfAny(charArrayOf('/', '?', '#')).let {
             if (it >= 0) it else afterScheme.length
@@ -341,6 +388,7 @@ object YouTubeLinkParser {
         val fragmentParams = parseParams(fragment)
         return UrlParts(
             originalUrl = url,
+            scheme = scheme,
             host = host,
             segments = segments,
             query = query,

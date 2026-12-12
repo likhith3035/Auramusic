@@ -57,6 +57,33 @@ object YouTubeLinkResolver {
      * - Playlist / Album / Browse links fetch the browsed song list header and tracks.
      */
     suspend fun resolve(link: ParsedYouTubeLink): Result<ResolvedYouTubeLink> {
+        link.sharedPlaylist?.let { shared ->
+            val songs = shared.tracks.map { tr ->
+                Song(
+                    videoId = tr.videoId,
+                    title = tr.title.ifBlank { "Track ${tr.videoId}" },
+                    artist = tr.artist.ifBlank { shared.creatorName ?: "AuraMusic" },
+                    thumbnailUrl = "https://i.ytimg.com/vi/${tr.videoId}/hqdefault.jpg",
+                )
+            }
+            val token = SharedPlaylistPayload.encode(shared)
+            val by = shared.creatorName?.trim()?.takeIf { it.isNotEmpty() }
+            val sub = buildString {
+                if (by != null) append("Curated by $by · ")
+                append("${songs.size} songs")
+            }
+            return Result.success(
+                ResolvedYouTubeLink.Collection(
+                    link = link,
+                    browseId = "shared:playlist:$token",
+                    title = shared.title,
+                    subtitle = sub,
+                    thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
+                    type = BrowseType.PLAYLIST,
+                    songs = songs,
+                ),
+            )
+        }
         link.videoId?.let { videoId ->
             return resolveVideo(link, videoId)
         }

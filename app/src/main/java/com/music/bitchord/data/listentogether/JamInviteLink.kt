@@ -16,7 +16,7 @@ data class ParsedJamInvite(
 /** Relays a BitChord web or scheme invite from [com.music.bitchord.MainActivity] to Compose. */
 object JamInviteLink {
 
-    const val ORIGIN = "https://github.com/likhith3035/Auramusic"
+    const val ORIGIN = "https://auramusic-kjov.onrender.com"
 
     private const val EXTRA_CONSUMED = "auramusic.jamInviteConsumed"
     private const val CUSTOM_SCHEME = "auramusic"
@@ -26,21 +26,32 @@ object JamInviteLink {
     private val _pending = MutableStateFlow<ParsedJamInvite?>(null)
     val pending: StateFlow<ParsedJamInvite?> = _pending.asStateFlow()
 
-    /** Reads a web invite from a cold launch or a new intent on the existing task. */
+    /** Reads a web or custom-scheme invite from a cold launch, new intent, or shared text. */
     fun consume(intent: Intent?): Boolean {
-        if (
-            intent == null ||
-            intent.action != Intent.ACTION_VIEW ||
-            intent.getBooleanExtra(EXTRA_CONSUMED, false)
-        ) return false
+        if (intent == null || intent.getBooleanExtra(EXTRA_CONSUMED, false)) return false
 
-        val invite = parseInvite(intent.dataString) ?: return false
+        val invite = when (intent.action) {
+            Intent.ACTION_VIEW -> parseInvite(intent.dataString)
+                ?: intent.data?.toString()?.let(::parseInvite)
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::parseInviteFromText)
+            else -> null
+        } ?: return false
+
         intent.putExtra(EXTRA_CONSUMED, true)
         _pending.value = invite
         return true
     }
 
+    /** Extracts the first valid party invite URL from shared plain text (e.g. WhatsApp/Share sheet). */
+    fun parseInviteFromText(text: String?): ParsedJamInvite? {
+        if (text.isNullOrBlank()) return null
+        return INVITE_URL_CANDIDATE.findAll(text)
+            .mapNotNull { parseInvite(it.value.trimEnd('.', ',', ')', ']', ';', '!')) }
+            .firstOrNull()
+    }
+
     private val OFFICIAL_HOSTS = setOf(
+        "auramusic-web-psi.vercel.app",
         "auramusic-kjov.onrender.com",
         "bitchord.kushagrasingh.in",
     )
@@ -76,7 +87,11 @@ object JamInviteLink {
         val match = INVITE_PATH.matchEntire(uri.path.orEmpty())
         val activeHost = runCatching { URI(ListenTogether.activePartyServerBase() ?: "").host?.lowercase() }.getOrNull()
         val defaultHost = runCatching { URI(ListenTogether.defaultServer).host?.lowercase() }.getOrNull()
-        val isAllowedHost = host in OFFICIAL_HOSTS || (defaultHost != null && host == defaultHost) || (activeHost != null && host == activeHost)
+        val shareHost = com.music.bitchord.data.link.AuraShareLink.webHost
+        val isAllowedHost = host in OFFICIAL_HOSTS ||
+            host == shareHost ||
+            (defaultHost != null && host == defaultHost) ||
+            (activeHost != null && host == activeHost)
         if (scheme == "https" && isAllowedHost && match != null) {
             val code = match.groupValues[1].uppercase()
             val hostServer = server ?: "${scheme}://${uri.authority}"
@@ -138,5 +153,6 @@ object JamInviteLink {
     }
 
     private val INVITE_PATH = Regex("""/invite/([A-Za-z0-9]{${ListenTogether.CODE_LENGTH}})""")
+    private val INVITE_URL_CANDIDATE = Regex("""(?:https|auramusic|bitchord)://\S+""", RegexOption.IGNORE_CASE)
 }
 

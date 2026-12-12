@@ -124,4 +124,46 @@ class YouTubeLinkParserTest {
         assertEquals("1:15", YouTubeLinkParser.formatChapterTime(75L))
         assertEquals("1:01:05", YouTubeLinkParser.formatChapterTime(3665L))
     }
+
+    @Test
+    fun parsesAuraMusicCustomSchemeAndWebShareLinks() {
+        val schemeTrack = YouTubeLinkParser.parse("auramusic://watch?v=dQw4w9WgXcQ&t=90")
+        assertNotNull(schemeTrack)
+        assertEquals(YouTubeLinkKind.TRACK, schemeTrack.kind)
+        assertEquals("dQw4w9WgXcQ", schemeTrack.videoId)
+        assertEquals(90L, schemeTrack.startSeconds)
+
+        val schemePlaylist = YouTubeLinkParser.parse("auramusic://playlist?list=PLabcdef123")
+        assertNotNull(schemePlaylist)
+        assertEquals(YouTubeLinkKind.PAGE, schemePlaylist.kind)
+        assertEquals("VLPLabcdef123", schemePlaylist.browseId)
+
+        val schemeBrowse = YouTubeLinkParser.parse("auramusic://browse/MPREb_album1")
+        assertNotNull(schemeBrowse)
+        assertEquals("MPREb_album1", schemeBrowse.browseId)
+
+        val schemeChannel = YouTubeLinkParser.parse("auramusic://channel/UCartist99")
+        assertNotNull(schemeChannel)
+        assertEquals("UCartist99", schemeChannel.browseId)
+
+        val renderTrack = YouTubeLinkParser.parse("https://auramusic-kjov.onrender.com/watch?v=abcDEF12345&t=1m15s")
+        assertNotNull(renderTrack)
+        assertEquals("abcDEF12345", renderTrack.videoId)
+        assertEquals(75L, renderTrack.startSeconds)
+
+        val vercelProdTrack = YouTubeLinkParser.parse("https://auramusic-web-psi.vercel.app/watch?v=dQw4w9WgXcQ&t=30")
+        assertNotNull(vercelProdTrack)
+        assertEquals("dQw4w9WgXcQ", vercelProdTrack.videoId)
+        assertEquals(30L, vercelProdTrack.startSeconds)
+
+        YouTubeLinkParser.registerShareHosts("auramusic-studio.vercel.app")
+        val vercelPlaylist = YouTubeLinkParser.parse("https://auramusic-studio.vercel.app/playlist?list=PLvercel123")
+        assertNotNull(vercelPlaylist)
+        assertEquals("VLPLvercel123", vercelPlaylist.browseId)
+
+        // Party invite and voice deep links must remain distinct from music links
+        assertNull(YouTubeLinkParser.parse("auramusic://party/AUR492"))
+        assertNull(YouTubeLinkParser.parse("https://auramusic-kjov.onrender.com/invite/AUR492"))
+        assertNull(YouTubeLinkParser.parse("https://open.spotify.com/track/123456"))
+    }
 }
