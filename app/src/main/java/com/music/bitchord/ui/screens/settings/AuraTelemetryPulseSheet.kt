@@ -13,18 +13,23 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,9 +48,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +73,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,13 +106,24 @@ import com.music.bitchord.data.telemetry.AuraAnalytics
 import com.music.bitchord.data.telemetry.AuraTelemetryClient
 import com.music.bitchord.data.telemetry.AuraTelemetryRepository
 import com.music.bitchord.data.telemetry.DailyHistoryItem
+import com.music.bitchord.data.telemetry.ExperienceRatingEntry
 import com.music.bitchord.data.telemetry.GitHubDownloadsSummary
 import com.music.bitchord.data.telemetry.ListenerNameEntry
 import com.music.bitchord.data.telemetry.LiveNetworkPulse
+import com.music.bitchord.data.telemetry.PostHogInsightsSnapshot
 import com.music.bitchord.data.telemetry.TelemetryStats
+import com.music.bitchord.ui.components.InstallSourceCatalog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,12 +146,18 @@ fun AuraTelemetryPulseSheet(
     var livePulseError by remember { mutableStateOf<String?>(null) }
     var githubDownloads by remember { mutableStateOf<GitHubDownloadsSummary?>(null) }
     var githubDownloadsError by remember { mutableStateOf<String?>(null) }
+    var insightsSnapshot by remember { mutableStateOf<PostHogInsightsSnapshot?>(null) }
+    var insightsError by remember { mutableStateOf<String?>(null) }
+    var ratingEntries by remember { mutableStateOf<List<ExperienceRatingEntry>>(emptyList()) }
+    var listenerEntries by remember { mutableStateOf<List<ListenerNameEntry>>(emptyList()) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=Overview, 1=Analytics, 2=Community, 3=Studio & Config
+    var showDevKeysSection by remember { mutableStateOf(false) }
+
     var isLoading by remember { mutableStateOf(true) }
     var loadingSeconds by remember { mutableStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isPinging by remember { mutableStateOf(false) }
     var pingNotice by remember { mutableStateOf<String?>(null) }
-    var isSharingCard by remember { mutableStateOf(false) }
     var reportCopiedNotice by remember { mutableStateOf<String?>(null) }
 
     val onlineCountAnim = remember { Animatable(0f) }
@@ -140,7 +165,6 @@ fun AuraTelemetryPulseSheet(
     val activeCountAnim = remember { Animatable(0f) }
     val allTimeCountAnim = remember { Animatable(0f) }
 
-    // Track elapsed time during loading to show smart progressive wake-up feedback
     LaunchedEffect(isLoading) {
         if (isLoading) {
             loadingSeconds = 0
@@ -151,69 +175,113 @@ fun AuraTelemetryPulseSheet(
         }
     }
 
-    fun refreshStats(forceGitHubRefresh: Boolean = false) {
+    var communityLoaded by remember { mutableStateOf(false) }
+
+    fun refreshStats(forceGitHubRefresh: Boolean = false, includeCommunity: Boolean = selectedTab == 2) {
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
             livePulseError = null
             githubDownloadsError = null
+            insightsError = null
 
-            val snapshot = AuraTelemetryRepository.fetchDashboardSnapshot(forceRefresh = forceGitHubRefresh)
-            isLoading = false
+            coroutineScope {
+                val repoDeferred = async { AuraTelemetryRepository.fetchDashboardSnapshot(forceRefresh = forceGitHubRefresh) }
+                val insightsDeferred = if (analyticsStatus.hasReadKey) {
+                    async { AuraAnalytics.fetchInsightsDashboard() }
+                } else null
+                val ratingsDeferred = if (analyticsStatus.hasReadKey && includeCommunity) {
+                    async { AuraAnalytics.fetchExperienceRatings(limit = 80) }
+                } else null
+                val listenersDeferred = if (analyticsStatus.hasReadKey && includeCommunity) {
+                    async { AuraAnalytics.fetchRecentListenerNames(limit = 60) }
+                } else null
 
-            snapshot.livePulseResult.fold(
-                onSuccess = { live ->
-                    livePulse = live
-                    launch {
-                        onlineCountAnim.snapTo(0f)
-                        onlineCountAnim.animateTo(live.onlineNow.toFloat(), tween(700))
+                val snapshot = repoDeferred.await()
+                insightsDeferred?.await()?.fold(
+                    onSuccess = { insightsSnapshot = it },
+                    onFailure = { insightsError = it.message },
+                )
+                if (includeCommunity) {
+                    ratingsDeferred?.await()?.onSuccess {
+                        ratingEntries = it
+                        communityLoaded = true
                     }
-                },
-                onFailure = { err ->
-                    livePulseError = err.message ?: "Presence unreachable"
-                },
-            )
+                    listenersDeferred?.await()?.onSuccess {
+                        listenerEntries = it
+                        communityLoaded = true
+                    }
+                }
 
-            snapshot.githubDownloadsResult.fold(
-                onSuccess = { dl ->
-                    githubDownloads = dl
-                    launch {
-                        downloadCountAnim.snapTo(0f)
-                        downloadCountAnim.animateTo(dl.totalDownloads.toFloat(), tween(800))
-                    }
-                },
-                onFailure = { err ->
-                    githubDownloadsError = err.message ?: "GitHub API unavailable"
-                },
-            )
+                isLoading = false
 
-            snapshot.dailyHeartbeatResult.fold(
-                onSuccess = { res ->
-                    stats = res
-                    launch {
-                        activeCountAnim.snapTo(0f)
-                        activeCountAnim.animateTo(
-                            targetValue = res.activeToday.toFloat(),
-                            animationSpec = tween(800),
-                        )
-                    }
-                    launch {
-                        allTimeCountAnim.snapTo(0f)
-                        allTimeCountAnim.animateTo(
-                            targetValue = res.allTimeDevices.toFloat(),
-                            animationSpec = tween(900),
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    errorMessage = err.message ?: "Could not connect to Render daily stats"
-                },
-            )
+                snapshot.livePulseResult.fold(
+                    onSuccess = { live ->
+                        livePulse = live
+                        launch {
+                            onlineCountAnim.snapTo(0f)
+                            onlineCountAnim.animateTo(live.onlineNow.toFloat(), tween(700))
+                        }
+                    },
+                    onFailure = { err ->
+                        livePulseError = err.message ?: "Presence unreachable"
+                    },
+                )
+
+                snapshot.githubDownloadsResult.fold(
+                    onSuccess = { dl ->
+                        githubDownloads = dl
+                        launch {
+                            downloadCountAnim.snapTo(0f)
+                            downloadCountAnim.animateTo(dl.totalDownloads.toFloat(), tween(800))
+                        }
+                    },
+                    onFailure = { err ->
+                        githubDownloadsError = err.message ?: "GitHub API unavailable"
+                    },
+                )
+
+                snapshot.dailyHeartbeatResult.fold(
+                    onSuccess = { res ->
+                        stats = res
+                        launch {
+                            activeCountAnim.snapTo(0f)
+                            activeCountAnim.animateTo(res.activeToday.toFloat(), tween(800))
+                        }
+                        launch {
+                            allTimeCountAnim.snapTo(0f)
+                            allTimeCountAnim.animateTo(res.allTimeDevices.toFloat(), tween(900))
+                        }
+                    },
+                    onFailure = { err ->
+                        errorMessage = err.message ?: "Could not connect to Render daily stats"
+                    },
+                )
+            }
         }
     }
 
-    LaunchedEffect(Unit) {
-        refreshStats(forceGitHubRefresh = false)
+    LaunchedEffect(analyticsStatus.hasReadKey) {
+        refreshStats(forceGitHubRefresh = false, includeCommunity = selectedTab == 2)
+    }
+
+    LaunchedEffect(selectedTab, analyticsStatus.hasReadKey) {
+        if (selectedTab == 2 && analyticsStatus.hasReadKey && !communityLoaded) {
+            coroutineScope {
+                val r = async { AuraAnalytics.fetchExperienceRatings(limit = 80) }
+                val l = async { AuraAnalytics.fetchRecentListenerNames(limit = 60) }
+                r.await().onSuccess { ratingEntries = it }
+                l.await().onSuccess { listenerEntries = it }
+                communityLoaded = true
+            }
+        }
+    }
+
+    val dedupedRatings = remember(ratingEntries) {
+        ratingEntries.distinctBy { it.distinctIdShort.ifBlank { "${it.listenerName}:${it.timestampIso}" } }
+    }
+    val avgRating = remember(dedupedRatings) {
+        if (dedupedRatings.isEmpty()) null else dedupedRatings.sumOf { it.stars }.toDouble() / dedupedRatings.size
     }
 
     ModalBottomSheet(
@@ -223,244 +291,577 @@ fun AuraTelemetryPulseSheet(
         tonalElevation = 6.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Header
-            TelemetryHeader(
-                isLoading = isLoading,
-                onRefresh = { refreshStats(forceGitHubRefresh = true) },
-                onClose = onDismiss,
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            // Multi-source real connection status ribbon
-            ServerStatusRibbon(
-                stats = stats,
-                livePulse = livePulse,
-                githubDownloads = githubDownloads,
-                isLoading = isLoading,
-                loadingSeconds = loadingSeconds,
-                errorMessage = errorMessage,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            // Primary Real-Time Hero Grid (Live Online Now + GitHub Release Downloads)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
-                val live = livePulse
-                BentoStatCard(
-                    modifier = Modifier.weight(1f),
-                    title = "ONLINE NOW",
-                    value = if (live != null) onlineCountAnim.value.roundToInt().toString() else "--",
-                    subtitle = when {
-                        live != null -> "${live.androidOnline} Android · ${live.pcOnline} PC"
-                        livePulseError != null -> "Presence offline"
-                        else -> "Checking presence..."
-                    },
-                    tag = if (live != null) "LIVE" else "...",
-                    tagColor = if (live != null) Color(0xFF10B981) else Color(0xFFF59E0B),
-                    accentColor = Color(0xFF10B981),
+                TelemetryHeader(
+                    isLoading = isLoading,
+                    onRefresh = { refreshStats(forceGitHubRefresh = true) },
+                    onClose = onDismiss,
                 )
 
-                val dl = githubDownloads
-                BentoStatCard(
-                    modifier = Modifier.weight(1f),
-                    title = "GITHUB DOWNLOADS",
-                    value = if (dl != null) downloadCountAnim.value.roundToInt().toString() else "--",
-                    subtitle = when {
-                        dl != null -> "${dl.androidDownloads} APK · ${dl.desktopDownloads} PC"
-                        githubDownloadsError != null -> "GitHub API unreachable"
-                        else -> "Loading releases..."
-                    },
-                    tag = "RELEASES",
-                    tagColor = Color(0xFF8B5CF6),
-                    accentColor = Color(0xFF8B5CF6),
-                )
-            }
+                Spacer(Modifier.height(10.dp))
 
-            Spacer(Modifier.height(12.dp))
-
-            // Secondary Heartbeat Grid (Render Daily Check-ins)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                BentoStatCard(
-                    modifier = Modifier.weight(1f),
-                    title = "ACTIVE TODAY",
-                    value = if (stats != null) activeCountAnim.value.roundToInt().toString() else "--",
-                    subtitle = "Render daily heartbeats",
-                    tag = "DAU",
-                    tagColor = Color(0xFF10B981),
-                    accentColor = MaterialTheme.colorScheme.primary,
-                )
-
-                BentoStatCard(
-                    modifier = Modifier.weight(1f),
-                    title = "RENDER DEVICES",
-                    value = if (stats != null) allTimeCountAnim.value.roundToInt().toString() else "--",
-                    subtitle = "Since last server restart",
-                    tag = "EPHEMERAL",
-                    tagColor = Color(0xFF06B6D4),
-                    accentColor = Color(0xFF06B6D4),
-                )
-            }
-
-            if (stats != null && stats?.allTimeDevices == 0) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Render Free resets its local stats.json file whenever the container sleeps. Use PostHog below for permanent historical DAU/WAU/MAU and usage counts.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Live Release Downloads & Listen Together Breakdown
-            if (githubDownloads != null || livePulse != null) {
-                ReleasesAndJamCard(
-                    downloads = githubDownloads,
-                    downloadsError = githubDownloadsError,
+                // Sticky Compact KPI Summary Strip
+                StickyAdminPulseStrip(
                     livePulse = livePulse,
+                    githubDownloads = githubDownloads,
+                    insights = insightsSnapshot,
+                    avgRating = avgRating,
                 )
-                Spacer(Modifier.height(16.dp))
-            }
 
-            // PostHog $0 Cloud Analytics Setup, Status & Live Verifier
-            PostHogAnalyticsCard(
-                status = analyticsStatus,
-                onOpenDashboard = {
-                    val dashboardUrl = analyticsStatus.host
-                        .replace("us.i.posthog.com", "us.posthog.com")
-                        .replace("eu.i.posthog.com", "eu.posthog.com")
-                    uriHandler.openUri(dashboardUrl)
-                },
-            )
+                Spacer(Modifier.height(10.dp))
 
-            Spacer(Modifier.height(16.dp))
+                AdminHealthAlertStrip(
+                    analyticsStatus = analyticsStatus,
+                    stats = stats,
+                    ratings = dedupedRatings,
+                    onInspectRatings = { selectedTab = 2 },
+                )
 
-            // Recent Entered Listener Names & Timestamps (PostHog Personal Read Key, stored on this phone only)
-            RecentListenersCard(status = analyticsStatus)
+                Spacer(Modifier.height(12.dp))
 
-            Spacer(Modifier.height(16.dp))
+                // 4 Focused Admin Tabs
+                val tabItems = listOf(
+                    0 to "Overview",
+                    1 to "Charts & Heatmaps",
+                    2 to if (listenerEntries.isNotEmpty()) "Users (${listenerEntries.size})" else "Users",
+                    3 to "Studio & Keys",
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tabItems.forEach { (idx, title) ->
+                        val active = selectedTab == idx
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selectedTab = idx },
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
 
-            // 14-Day Activity Spline Chart
-            val history = stats?.dailyHistory.orEmpty()
-            ActivityHistoryCard(history = history)
+                Spacer(Modifier.height(14.dp))
 
-            Spacer(Modifier.height(16.dp))
+                val shareStats = stats ?: TelemetryStats(
+                    activeToday = livePulse?.onlineNow ?: 0,
+                    allTimeDevices = 0,
+                    versions = insightsSnapshot?.versionBreakdown.orEmpty(),
+                    platforms = insightsSnapshot?.platformBreakdown?.takeIf { it.isNotEmpty() } ?: buildMap {
+                        livePulse?.let {
+                            put("Android", it.androidOnline)
+                            put("Desktop", it.pcOnline)
+                        }
+                    },
+                    dailyHistory = emptyList(),
+                    latencyMs = livePulse?.latencyMs ?: 0L,
+                    isOnline = livePulse != null || githubDownloads != null || insightsSnapshot != null,
+                )
 
-            // Version & Platform Matrix
-            VersionPlatformCard(
-                versions = stats?.versions.orEmpty(),
-                platforms = stats?.platforms.orEmpty(),
-                totalActive = stats?.activeToday ?: 1,
-            )
+                when (selectedTab) {
+                    0 -> {
+                        ServerStatusRibbon(
+                            stats = stats,
+                            livePulse = livePulse,
+                            githubDownloads = githubDownloads,
+                            isLoading = isLoading,
+                            loadingSeconds = loadingSeconds,
+                            errorMessage = errorMessage,
+                        )
+                        Spacer(Modifier.height(14.dp))
 
-            Spacer(Modifier.height(16.dp))
+                        // Hero Row 1: Online Now + GitHub Downloads
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val live = livePulse
+                            BentoStatCard(
+                                modifier = Modifier.weight(1f),
+                                title = "ONLINE NOW",
+                                value = if (live != null) onlineCountAnim.value.roundToInt().toString() else "--",
+                                subtitle = when {
+                                    live != null -> "${live.androidOnline} Android · ${live.pcOnline} PC"
+                                    livePulseError != null -> "Presence offline"
+                                    else -> "Checking..."
+                                },
+                                tag = if (live != null) "LIVE" else "...",
+                                tagColor = if (live != null) Color(0xFF10B981) else Color(0xFFF59E0B),
+                                accentColor = Color(0xFF10B981),
+                            )
 
-            // Live Test Heartbeat Action Card
-            HeartbeatTestCard(
-                isPinging = isPinging,
-                pingNotice = pingNotice,
-                onPingNow = {
-                    coroutineScope.launch {
-                        isPinging = true
-                        pingNotice = null
-                        AuraTelemetryRepository.sendManualHeartbeat(BuildConfig.VERSION_NAME).fold(
-                            onSuccess = { total ->
-                                isPinging = false
-                                pingNotice = "Heartbeat recorded! Today's active count: $total"
-                                refreshStats(forceGitHubRefresh = false)
+                            val dl = githubDownloads
+                            BentoStatCard(
+                                modifier = Modifier.weight(1f),
+                                title = "DOWNLOADS",
+                                value = if (dl != null) downloadCountAnim.value.roundToInt().toString() else "--",
+                                subtitle = when {
+                                    dl != null -> "${dl.androidDownloads} APK · ${dl.desktopDownloads} PC"
+                                    githubDownloadsError != null -> "GitHub offline"
+                                    else -> "Loading..."
+                                },
+                                tag = "GITHUB",
+                                tagColor = Color(0xFF8B5CF6),
+                                accentColor = Color(0xFF8B5CF6),
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // Hero Row 2: Permanent PostHog MAU/Plays or Render Fallback
+                        val ph = insightsSnapshot
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            BentoStatCard(
+                                modifier = Modifier.weight(1f),
+                                title = if (ph != null) "30D ACTIVE (MAU)" else "ACTIVE TODAY",
+                                value = ph?.mau?.toString() ?: if (stats != null) activeCountAnim.value.roundToInt().toString() else "--",
+                                subtitle = if (ph != null) "${ph.dau} today · ${ph.wau} this week" else "Render daily heartbeats",
+                                tag = if (ph != null) "${ph.stickinessPct}% STICKY" else "DAU",
+                                tagColor = Color(0xFF38BDF8),
+                                accentColor = Color(0xFF38BDF8),
+                            )
+                            BentoStatCard(
+                                modifier = Modifier.weight(1f),
+                                title = if (ph != null) "PLAYS (30D)" else "RENDER DEVICES",
+                                value = ph?.plays30d?.toString() ?: if (stats != null) allTimeCountAnim.value.roundToInt().toString() else "--",
+                                subtitle = if (ph != null) "${ph.plays7d} 7D · ${ph.downloads30d} offline DL" else "Since last restart",
+                                tag = if (ph != null) "POSTHOG" else "RENDER",
+                                tagColor = Color(0xFFE11D48),
+                                accentColor = Color(0xFFE11D48),
+                            )
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        ReleaseAdoptionOverviewCard(
+                            downloads = githubDownloads,
+                            livePulse = livePulse,
+                            versions = insightsSnapshot?.versionBreakdown?.takeIf { it.isNotEmpty() }
+                                ?: stats?.versions.orEmpty(),
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        MilestoneProgressCard(
+                            githubDownloads = githubDownloads,
+                            insights = insightsSnapshot,
+                            onOpenStudio = { selectedTab = 3 },
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        InteractiveInsightsTrendCard(
+                            dailySeries = insightsSnapshot?.dailySeries30d.orEmpty(),
+                            renderFallback = stats?.dailyHistory.orEmpty(),
+                        )
+
+                        if (githubDownloads != null || livePulse != null) {
+                            Spacer(Modifier.height(14.dp))
+                            ReleasesAndJamCard(
+                                downloads = githubDownloads,
+                                downloadsError = githubDownloadsError,
+                                livePulse = livePulse,
+                            )
+                        }
+                    }
+
+                    1 -> {
+                        if (!analyticsStatus.hasReadKey) {
+                            PostHogReadPromptBanner(onOpenKeys = { selectedTab = 3 })
+                            Spacer(Modifier.height(12.dp))
+                        } else if (insightsError != null && insightsSnapshot == null) {
+                            Text(
+                                text = "PostHog insights note: $insightsError",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
+
+                        PeakHoursHeatmapCard(
+                            matrix7x24 = insightsSnapshot?.peakHeatmap7x24 ?: List(7) { List(24) { 0 } },
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        ActivityContributionHeatmapCard(
+                            contribution84d = insightsSnapshot?.contribution84d.orEmpty(),
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        AppZoneDensityHeatmapCard(
+                            topFeatures = insightsSnapshot?.topFeatures.orEmpty(),
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        val platformsMap = insightsSnapshot?.platformBreakdown?.takeIf { it.isNotEmpty() }
+                            ?: stats?.platforms.orEmpty()
+                        DonutBreakdownCard(
+                            title = "Platform Split (30D)",
+                            items = platformsMap,
+                            emptyMessage = "No platform data loaded yet.",
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        DonutBreakdownCard(
+                            title = "Where Users Found AuraMusic",
+                            items = insightsSnapshot?.installSourceBreakdown.orEmpty(),
+                            emptyMessage = "Install source donut populates once users pick a source.",
+                            labelTransform = ::sourceBadgeName,
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        val versionMap = insightsSnapshot?.versionBreakdown?.takeIf { it.isNotEmpty() }
+                            ?: stats?.versions.orEmpty()
+                        DonutBreakdownCard(
+                            title = "Active App Versions & Formats",
+                            items = versionMap,
+                            emptyMessage = "Version distribution appears after heartbeats arrive.",
+                            labelTransform = { "v$it" },
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        OnboardingFunnelCard(steps = insightsSnapshot?.funnel.orEmpty())
+                        Spacer(Modifier.height(14.dp))
+
+                        RetentionCohortGridCard(cohorts = insightsSnapshot?.retentionCohorts.orEmpty())
+                        Spacer(Modifier.height(14.dp))
+
+                        HorizontalRankedBarsCard(
+                            title = "Top Features & Download Formats",
+                            subtitle = "Real PostHog feature_used & track_downloaded counts",
+                            items = buildMap {
+                                insightsSnapshot?.topFeatures?.forEach { (k, v) -> put(k, v) }
+                                insightsSnapshot?.downloadFormats?.forEach { (k, v) -> put("Download: $k", v) }
                             },
-                            onFailure = { err ->
-                                isPinging = false
-                                pingNotice = "Ping failed: ${err.message}"
-                            },
+                            accentColor = Color(0xFF10B981),
+                            emptyMessage = "Feature usage counts populate as users play, open Lyrics, Voice, Automix & Replay.",
                         )
                     }
-                },
-            )
 
-            Spacer(Modifier.height(16.dp))
+                    2 -> {
+                        RecentListenersCard(
+                            status = analyticsStatus,
+                            preloadedEntries = listenerEntries,
+                            onEntriesLoaded = { listenerEntries = it },
+                        )
+                        Spacer(Modifier.height(14.dp))
 
-            // Export & Share Telemetry Milestone Card
-            val shareStats = stats ?: TelemetryStats(
-                activeToday = livePulse?.onlineNow ?: 0,
-                allTimeDevices = 0,
-                versions = emptyMap(),
-                platforms = buildMap {
-                    livePulse?.let {
-                        put("Android", it.androidOnline)
-                        put("Desktop", it.pcOnline)
+                        ExperienceRatingsCard(
+                            status = analyticsStatus,
+                            preloadedRatings = ratingEntries,
+                            onRatingsLoaded = { ratingEntries = it },
+                        )
                     }
-                },
-                dailyHistory = emptyList(),
-                latencyMs = livePulse?.latencyMs ?: 0L,
-                isOnline = livePulse != null || githubDownloads != null,
-            )
-            ShareActionsCard(
-                stats = shareStats,
-                isSharing = isSharingCard,
-                copiedNotice = reportCopiedNotice,
-                onShareCard = {
-                    coroutineScope.launch {
-                        isSharingCard = true
-                        TelemetryCardRenderer.shareMilestoneCard(
-                            context = context,
+
+                    3 -> {
+                        MilestoneCardStudioCard(
                             stats = shareStats,
                             livePulse = livePulse,
                             githubDownloads = githubDownloads,
+                            insights = insightsSnapshot,
+                            avgRating = avgRating,
+                            ratingsCount = dedupedRatings.size,
                         )
-                        isSharingCard = false
-                    }
-                },
-                onCopyReport = {
-                    val report = buildString {
-                        appendLine("# AuraMusic Telemetry Report")
-                        appendLine("- Date: ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}")
-                        livePulse?.let {
-                            appendLine("- Online Now: ${it.onlineNow} (${it.androidOnline} Android, ${it.pcOnline} PC)")
-                            appendLine("- Active Jam Parties: ${it.activeParties} (${it.partyMembers} members)")
-                        }
-                        githubDownloads?.let {
-                            appendLine("- GitHub Release Downloads: ${it.totalDownloads} (${it.androidDownloads} APK, ${it.desktopDownloads} PC)")
-                            it.latestTag?.let { tag ->
-                                appendLine("- Latest Release ($tag): ${it.latestReleaseDownloads} downloads")
+                        Spacer(Modifier.height(14.dp))
+
+                        ShareActionsCard(
+                            stats = shareStats,
+                            isSharing = false,
+                            copiedNotice = reportCopiedNotice,
+                            onShareCard = {
+                                coroutineScope.launch {
+                                    TelemetryCardRenderer.shareMilestoneCard(
+                                        context = context,
+                                        stats = shareStats,
+                                        livePulse = livePulse,
+                                        githubDownloads = githubDownloads,
+                                        insights = insightsSnapshot,
+                                    )
+                                }
+                            },
+                            onCopyReport = {
+                                val report = buildMarkdownReport(
+                                    livePulse = livePulse,
+                                    githubDownloads = githubDownloads,
+                                    stats = stats,
+                                    insights = insightsSnapshot,
+                                    avgRating = avgRating,
+                                    ratingsCount = dedupedRatings.size,
+                                    analyticsStatus = analyticsStatus,
+                                )
+                                clipboardManager.setText(AnnotatedString(report))
+                                reportCopiedNotice = "Full telemetry Markdown report copied!"
+                            },
+                            onCopyCsv = {
+                                val csv = buildCommunityCsv(listenerEntries, ratingEntries)
+                                clipboardManager.setText(AnnotatedString(csv))
+                                reportCopiedNotice = "Copied CSV (${listenerEntries.size} listeners, ${ratingEntries.size} ratings)!"
+                            },
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        WebsiteHealthCheckCard()
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showDevKeysSection = !showDevKeysSection },
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (showDevKeysSection) "Hide Keys & Diagnostics ▲" else "Developer Keys & Heartbeat Test ▼",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                AnimatedVisibility(visible = showDevKeysSection) {
+                                    Column {
+                                        Spacer(Modifier.height(12.dp))
+                                        PostHogAnalyticsCard(
+                                            status = analyticsStatus,
+                                            onOpenDashboard = {
+                                                val dashboardUrl = analyticsStatus.host
+                                                    .replace("us.i.posthog.com", "us.posthog.com")
+                                                    .replace("eu.i.posthog.com", "eu.posthog.com")
+                                                uriHandler.openUri(dashboardUrl)
+                                            },
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        HeartbeatTestCard(
+                                            isPinging = isPinging,
+                                            pingNotice = pingNotice,
+                                            onPingNow = {
+                                                coroutineScope.launch {
+                                                    isPinging = true
+                                                    pingNotice = null
+                                                    AuraTelemetryRepository.sendManualHeartbeat(BuildConfig.VERSION_NAME).fold(
+                                                        onSuccess = { total ->
+                                                            isPinging = false
+                                                            pingNotice = "Heartbeat recorded! Active today: $total"
+                                                            refreshStats(forceGitHubRefresh = false)
+                                                        },
+                                                        onFailure = { err ->
+                                                            isPinging = false
+                                                            pingNotice = "Ping failed: ${err.message}"
+                                                        },
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
-                        stats?.let {
-                            appendLine("- Render Active Today: ${it.activeToday}")
-                            appendLine("- Render Recorded Devices: ${it.allTimeDevices}")
-                            if (it.versions.isNotEmpty()) {
-                                appendLine("- Versions: " + it.versions.entries.joinToString { v -> "v${v.key} (${v.value})" })
-                            }
-                        }
-                        appendLine("- PostHog Cloud Analytics: ${if (analyticsStatus.isConfigured) "Connected (${analyticsStatus.host})" else "Not Configured"}")
+
+                        Spacer(Modifier.height(14.dp))
+                        PrivacyGuaranteeCard()
                     }
-                    clipboardManager.setText(AnnotatedString(report))
-                    reportCopiedNotice = "Telemetry report copied to clipboard!"
-                },
-            )
+                }
 
-            Spacer(Modifier.height(16.dp))
-
-            // Privacy Guarantee
-            PrivacyGuaranteeCard()
-
-            Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(28.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun StickyAdminPulseStrip(
+    livePulse: LiveNetworkPulse?,
+    githubDownloads: GitHubDownloadsSummary?,
+    insights: PostHogInsightsSnapshot?,
+    avgRating: Double?,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MiniKpiChip("Live", livePulse?.onlineNow?.toString() ?: "--", Color(0xFF10B981))
+        MiniKpiChip("Downloads", githubDownloads?.totalDownloads?.toString() ?: "--", Color(0xFF8B5CF6))
+        MiniKpiChip("30D MAU", insights?.mau?.toString() ?: "--", Color(0xFF38BDF8))
+        MiniKpiChip("Plays 30D", insights?.plays30d?.toString() ?: "--", Color(0xFFE11D48))
+        MiniKpiChip(
+            "Rating",
+            if (avgRating != null) String.format(Locale.US, "%.1f★", avgRating) else "--",
+            Color(0xFFFBBF24),
+        )
+    }
+}
+
+@Composable
+private fun MiniKpiChip(label: String, value: String, color: Color) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = color.copy(alpha = 0.13f),
+        border = BorderStroke(0.8.dp, color.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = color,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PostHogReadPromptBanner(onOpenKeys: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenKeys),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+    ) {
+        Text(
+            text = "Connect your device-only PostHog Personal Key in Users or Studio & Keys to unlock live Heatmaps, Funnel & 30D Charts.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(12.dp),
+            fontSize = 12.sp,
+        )
+    }
+}
+
+private fun buildMarkdownReport(
+    livePulse: LiveNetworkPulse?,
+    githubDownloads: GitHubDownloadsSummary?,
+    stats: TelemetryStats?,
+    insights: PostHogInsightsSnapshot?,
+    avgRating: Double?,
+    ratingsCount: Int,
+    analyticsStatus: AnalyticsConnectionStatus,
+): String = buildString {
+    appendLine("# AuraMusic Telemetry Report")
+    appendLine("- Date: ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}")
+    livePulse?.let {
+        appendLine("- Online Now: ${it.onlineNow} (${it.androidOnline} Android, ${it.pcOnline} PC)")
+        appendLine("- Active Jam Parties: ${it.activeParties} (${it.partyMembers} members)")
+    }
+    githubDownloads?.let {
+        appendLine("- GitHub Release Downloads: ${it.totalDownloads} (${it.androidDownloads} APK, ${it.desktopDownloads} PC)")
+        it.latestTag?.let { tag ->
+            appendLine("- Latest Release ($tag): ${it.latestReleaseDownloads} downloads")
+        }
+    }
+    insights?.let {
+        appendLine("- PostHog DAU / WAU / MAU: ${it.dau} / ${it.wau} / ${it.mau} (${it.stickinessPct}% stickiness)")
+        appendLine("- Plays (30D): ${it.plays30d} · Offline Downloads (30D): ${it.downloads30d}")
+    }
+    if (avgRating != null && ratingsCount > 0) {
+        appendLine("- Community Rating: ${String.format(Locale.US, "%.1f", avgRating)}★ ($ratingsCount reviews)")
+    }
+    if (stats != null) {
+        stats.let {
+            appendLine("- Render Active Today: ${it.activeToday} · Recorded: ${it.allTimeDevices}")
+        }
+    }
+    appendLine("- PostHog Cloud Analytics: ${if (analyticsStatus.isConfigured) "Connected (${analyticsStatus.host})" else "Not Configured"}")
+}
+
+private fun csvEscape(value: String): String {
+    val clean = value.replace("\r\n", " ").replace('\n', ' ')
+    return if (clean.contains(',') || clean.contains('"')) {
+        "\"${clean.replace("\"", "\"\"")}\""
+    } else {
+        clean
+    }
+}
+
+private fun buildCommunityCsv(
+    listeners: List<ListenerNameEntry>,
+    ratings: List<ExperienceRatingEntry>,
+): String = buildString {
+    appendLine("type,name,stars,comment,install_source,platform,app_version,android_sdk,device_short,timestamp")
+    listeners.forEach { e ->
+        appendLine(
+            listOf(
+                "listener",
+                csvEscape(e.name),
+                "",
+                "",
+                csvEscape(e.installSource),
+                csvEscape(e.platform),
+                csvEscape(e.appVersion),
+                "",
+                csvEscape(e.distinctIdShort),
+                csvEscape(e.timestampIso),
+            ).joinToString(","),
+        )
+    }
+    ratings.forEach { r ->
+        appendLine(
+            listOf(
+                "rating",
+                csvEscape(r.listenerName),
+                r.stars.toString(),
+                csvEscape(r.comment),
+                csvEscape(r.installSource),
+                csvEscape(r.platform),
+                csvEscape(r.appVersion),
+                r.androidSdk?.toString().orEmpty(),
+                csvEscape(r.distinctIdShort),
+                csvEscape(r.timestampIso),
+            ).joinToString(","),
+        )
     }
 }
 
@@ -1026,9 +1427,14 @@ private fun PostHogAnalyticsCard(
 @Composable
 private fun RecentListenersCard(
     status: AnalyticsConnectionStatus,
+    preloadedEntries: List<ListenerNameEntry> = emptyList(),
+    onEntriesLoaded: (List<ListenerNameEntry>) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var entries by remember { mutableStateOf<List<ListenerNameEntry>>(emptyList()) }
+    var entries by remember(preloadedEntries) { mutableStateOf(preloadedEntries) }
+    var searchQuery by remember { mutableStateOf("") }
+    var platformFilter by remember { mutableStateOf("All") }
+    var showAll by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var showReadKeyEditor by remember { mutableStateOf(!status.hasReadKey) }
@@ -1043,9 +1449,10 @@ private fun RecentListenersCard(
         scope.launch {
             isLoading = true
             loadError = null
-            AuraAnalytics.fetchRecentListenerNames(limit = 30).fold(
+            AuraAnalytics.fetchRecentListenerNames(limit = 60).fold(
                 onSuccess = { list ->
                     entries = list
+                    onEntriesLoaded(list)
                     isLoading = false
                 },
                 onFailure = { err ->
@@ -1059,7 +1466,7 @@ private fun RecentListenersCard(
     LaunchedEffect(status.hasReadKey) {
         if (status.hasReadKey) {
             showReadKeyEditor = false
-            refreshNames()
+            if (entries.isEmpty()) refreshNames()
         }
     }
 
@@ -1170,9 +1577,100 @@ private fun RecentListenersCard(
                         )
                     }
                     else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            entries.take(15).forEach { entry ->
-                                ListenerNameRow(entry = entry)
+                        val dedupedSources = entries
+                            .distinctBy { it.distinctIdShort.ifBlank { it.name } }
+                            .mapNotNull { it.installSource.takeIf { s -> s.isNotBlank() } }
+                            .groupingBy { it }
+                            .eachCount()
+                            .entries
+                            .sortedByDescending { it.value }
+                        if (dedupedSources.isNotEmpty()) {
+                            InstallSourceSummaryPills(dedupedSources)
+                            Spacer(Modifier.height(10.dp))
+                        }
+
+                        // Search & Platform Filter Controls
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search name, source or device #...", fontSize = 12.sp) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf("All", "Android", "Desktop").forEach { plat ->
+                                val active = platformFilter == plat
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (active) Color(0xFF38BDF8).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                    border = BorderStroke(0.6.dp, if (active) Color(0xFF38BDF8) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { platformFilter = plat },
+                                ) {
+                                    Text(
+                                        text = plat,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        val q = searchQuery.trim().lowercase(Locale.ROOT)
+                        val visibleEntries = remember(entries, q, platformFilter) {
+                            entries.filter { e ->
+                                val matchesPlat = platformFilter == "All" || e.platform.contains(platformFilter, ignoreCase = true)
+                                val matchesQuery = q.isBlank() ||
+                                    e.name.lowercase(Locale.ROOT).contains(q) ||
+                                    e.distinctIdShort.lowercase(Locale.ROOT).contains(q) ||
+                                    e.installSource.lowercase(Locale.ROOT).contains(q)
+                                matchesPlat && matchesQuery
+                            }
+                        }
+
+                        if (visibleEntries.isEmpty()) {
+                            Text(
+                                text = "No listeners match \"$searchQuery\".",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                            )
+                        } else {
+                            val shown = if (showAll) visibleEntries else visibleEntries.take(15)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                shown.forEach { entry ->
+                                    ListenerNameRow(entry = entry)
+                                }
+                            }
+                            if (visibleEntries.size > 15) {
+                                Spacer(Modifier.height(6.dp))
+                                TextButton(
+                                    onClick = { showAll = !showAll },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                ) {
+                                    Text(
+                                        text = if (showAll) "Show Top 15 ▲" else "Show All (${visibleEntries.size}) ▼",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1323,14 +1821,35 @@ private fun ListenerNameRow(entry: ListenerNameEntry) {
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = entry.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (entry.installSource.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFF38BDF8).copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = InstallSourceCatalog.shortBadgeFor(entry.installSource),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF38BDF8),
+                                fontSize = 9.sp,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "${entry.platform} · v${entry.appVersion} · #${entry.distinctIdShort}",
                     style = MaterialTheme.typography.labelSmall,
@@ -1357,6 +1876,362 @@ private fun formatIsoTimestampLocal(iso: String): String {
         formatter.format(Date.from(instant))
     } catch (_: Exception) {
         iso.take(16).replace('T', ' ')
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InstallSourceSummaryPills(
+    counts: List<Map.Entry<String, Int>>,
+) {
+    val total = counts.sumOf { it.value }.coerceAtLeast(1)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        counts.forEach { (sourceId, count) ->
+            val pct = ((count * 100f) / total).roundToInt()
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color(0xFF38BDF8).copy(alpha = 0.12f),
+                border = BorderStroke(0.6.dp, Color(0xFF38BDF8).copy(alpha = 0.28f)),
+            ) {
+                Text(
+                    text = "${InstallSourceCatalog.shortBadgeFor(sourceId)}: $count ($pct%)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF38BDF8),
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExperienceRatingsCard(
+    status: AnalyticsConnectionStatus,
+    preloadedRatings: List<ExperienceRatingEntry> = emptyList(),
+    onRatingsLoaded: (List<ExperienceRatingEntry>) -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    var ratings by remember(preloadedRatings) { mutableStateOf(preloadedRatings) }
+    var isLoading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var filterMode by remember { mutableIntStateOf(0) } // 0=All, 1=5★, 2=Comments, 3=Issues <=3★
+    var searchQuery by remember { mutableStateOf("") }
+    var showAll by remember { mutableStateOf(false) }
+
+    fun refreshRatings() {
+        if (!status.hasReadKey) return
+        scope.launch {
+            isLoading = true
+            loadError = null
+            AuraAnalytics.fetchExperienceRatings(limit = 80).fold(
+                onSuccess = { list ->
+                    ratings = list
+                    onRatingsLoaded(list)
+                    isLoading = false
+                },
+                onFailure = { err ->
+                    isLoading = false
+                    loadError = err.message ?: "Could not load ratings"
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(status.hasReadKey) {
+        if (status.hasReadKey && ratings.isEmpty()) refreshRatings()
+    }
+
+    val deduped = remember(ratings) {
+        ratings.distinctBy { it.distinctIdShort.ifBlank { "${it.listenerName}:${it.timestampIso}" } }
+    }
+    val avgStars = remember(deduped) {
+        if (deduped.isEmpty()) 0.0 else deduped.sumOf { it.stars }.toDouble() / deduped.size
+    }
+    val filtered = remember(ratings, filterMode, searchQuery) {
+        val base = when (filterMode) {
+            1 -> ratings.filter { it.stars == 5 }
+            2 -> ratings.filter { it.comment.isNotBlank() }
+            3 -> ratings.filter { it.stars <= 3 }
+            else -> ratings
+        }
+        val q = searchQuery.trim()
+        if (q.isEmpty()) base else base.filter { entry ->
+            entry.listenerName.contains(q, ignoreCase = true) ||
+                entry.comment.contains(q, ignoreCase = true) ||
+                entry.installSource.contains(q, ignoreCase = true) ||
+                entry.appVersion.contains(q, ignoreCase = true)
+        }
+    }
+
+    val gold = Color(0xFFFBBF24)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+        border = BorderStroke(
+            1.dp,
+            if (status.hasReadKey) gold.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "User Ratings & Feedback",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (deduped.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = gold.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "%.1f ★ (%d)", avgStars, deduped.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = gold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
+                    if (status.hasReadKey) {
+                        IconButton(
+                            onClick = { refreshRatings() },
+                            enabled = !isLoading,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh ratings",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            if (!status.hasReadKey) {
+                Text(
+                    text = "Add your PostHog Personal Read Key above to view 1–5★ user experience ratings, comments, and install sources here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                )
+            } else {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = "Search comments, listener, version...",
+                            fontSize = 12.sp,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(24.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear",
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        0 to "All (${ratings.size})",
+                        1 to "5★",
+                        2 to "With Comments",
+                        3 to "Issues ≤3★",
+                    ).forEach { (idx, label) ->
+                        val active = filterMode == idx
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) gold.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                            border = BorderStroke(0.6.dp, if (active) gold else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { filterMode = idx },
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) gold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (deduped.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    RatingDistributionHistogram(ratings = deduped)
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                when {
+                    isLoading && ratings.isEmpty() -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    loadError != null -> {
+                        Text(
+                            text = loadError ?: "Query error",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    filtered.isEmpty() -> {
+                        Text(
+                            text = if (ratings.isEmpty()) "No user ratings submitted yet." else "No ratings match this filter.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    else -> {
+                        val shownRatings = if (showAll) filtered else filtered.take(15)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            shownRatings.forEach { entry ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                Text(
+                                                    text = entry.listenerName.ifBlank { "Listener #${entry.distinctIdShort}" },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (entry.installSource.isNotBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = Color(0xFF38BDF8).copy(alpha = 0.14f),
+                                                    ) {
+                                                        Text(
+                                                            text = InstallSourceCatalog.shortBadgeFor(entry.installSource),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = Color(0xFF38BDF8),
+                                                            fontSize = 9.sp,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = "★".repeat(entry.stars) + "☆".repeat(5 - entry.stars),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = gold,
+                                            )
+                                        }
+                                        if (entry.comment.isNotBlank()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = entry.comment,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(3.dp))
+                                        val sdkLabel = entry.androidSdk?.let { " · API $it" }.orEmpty()
+                                        Text(
+                                            text = "${entry.platform} · v${entry.appVersion}$sdkLabel · ${formatIsoTimestampLocal(entry.timestampIso)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 10.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (filtered.size > 15) {
+                            Spacer(Modifier.height(6.dp))
+                            TextButton(
+                                onClick = { showAll = !showAll },
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            ) {
+                                Text(
+                                    text = if (showAll) "Show Top 15 ▲" else "Show All (${filtered.size}) ▼",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1846,6 +2721,7 @@ private fun ShareActionsCard(
     copiedNotice: String?,
     onShareCard: () -> Unit,
     onCopyReport: () -> Unit,
+    onCopyCsv: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1963,6 +2839,371 @@ private fun ShareActionsCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF10B981),
+                    )
+                }
+            }
+
+            if (onCopyCsv != null) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onCopyCsv,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Copy CSV (Listeners & Ratings)",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseAdoptionOverviewCard(
+    downloads: GitHubDownloadsSummary?,
+    livePulse: LiveNetworkPulse?,
+    versions: Map<String, Int>,
+) {
+    val latestTag = downloads?.releases?.firstOrNull()?.tagName?.ifBlank { null }
+    val cleanLatest = latestTag?.removePrefix("v")?.removePrefix("V")
+    val totalVersioned = versions.values.sum().coerceAtLeast(0)
+    val latestActiveCount = if (cleanLatest != null) {
+        versions.entries.filter { (ver, _) ->
+            ver.removePrefix("v").removePrefix("V").equals(cleanLatest, ignoreCase = true)
+        }.sumOf { it.value }
+    } else 0
+    val adoptionPct = if (totalVersioned > 0 && cleanLatest != null) {
+        ((latestActiveCount * 100f) / totalVersioned).roundToInt()
+    } else null
+
+    val totalDl = downloads?.totalDownloads?.coerceAtLeast(0L) ?: 0L
+    val androidPct = if (totalDl > 0L) {
+        ((downloads!!.androidDownloads * 100f) / totalDl).roundToInt()
+    } else 0
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speed,
+                        contentDescription = null,
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Release Adoption & Live Ops",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color(0xFF38BDF8).copy(alpha = 0.14f),
+                ) {
+                    Text(
+                        text = "THIS BUILD v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF38BDF8),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "LATEST RELEASE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = latestTag ?: "Checking...",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = when {
+                                adoptionPct != null -> "$adoptionPct% active ($latestActiveCount/$totalVersioned)"
+                                downloads?.releases?.firstOrNull() != null ->
+                                    "${downloads.releases.first().totalDownloads} downloads"
+                                else -> "GitHub stats pending"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF10B981),
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "LIVE JAM & PING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = livePulse?.let { "${it.activeParties} Rooms" } ?: "--",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = livePulse?.let { "${it.partyMembers} synced · ${it.latencyMs}ms" }
+                                ?: "Waiting for Render pulse",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+
+            if (totalDl > 0L) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Platform Download Split",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$androidPct% Android APK · ${100 - androidPct}% Desktop PC",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { (androidPct / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape),
+                    color = Color(0xFF10B981),
+                    trackColor = Color(0xFF8B5CF6).copy(alpha = 0.35f),
+                )
+            }
+        }
+    }
+}
+
+private data class WebsiteHealthResult(
+    val assetLinksOk: Boolean,
+    val fingerprintCount: Int,
+    val assetLinksLatencyMs: Long,
+    val releasesOk: Boolean,
+    val liveReleaseTag: String?,
+    val releasesLatencyMs: Long,
+    val error: String? = null,
+)
+
+@Composable
+private fun WebsiteHealthCheckCard() {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<WebsiteHealthResult?>(null) }
+
+    fun runCheck() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            val checked = withContext(Dispatchers.IO) {
+                runCatching {
+                    val t0 = System.currentTimeMillis()
+                    val assetConn = (URL("https://auramusic-web-psi.vercel.app/.well-known/assetlinks.json").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        requestMethod = "GET"
+                    }
+                    val assetCode = assetConn.responseCode
+                    val assetBody = assetConn.inputStream.bufferedReader().use { it.readText() }
+                    val assetLatency = System.currentTimeMillis() - t0
+                    assetConn.disconnect()
+
+                    var fingerprints = 0
+                    if (assetCode in 200..299) {
+                        val arr = JSONArray(assetBody)
+                        if (arr.length() > 0) {
+                            fingerprints = arr.getJSONObject(0)
+                                .optJSONObject("target")
+                                ?.optJSONArray("sha256_cert_fingerprints")
+                                ?.length() ?: 0
+                        }
+                    }
+
+                    val t1 = System.currentTimeMillis()
+                    val relConn = (URL("https://auramusic-web-psi.vercel.app/api/releases").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        requestMethod = "GET"
+                    }
+                    val relCode = relConn.responseCode
+                    val relBody = relConn.inputStream.bufferedReader().use { it.readText() }
+                    val relLatency = System.currentTimeMillis() - t1
+                    relConn.disconnect()
+
+                    val relTag = if (relCode in 200..299) {
+                        val root = JSONObject(relBody)
+                        root.optJSONObject("latest")
+                            ?.optString("version")
+                            ?.ifBlank { null }
+                    } else null
+
+                    WebsiteHealthResult(
+                        assetLinksOk = assetCode in 200..299 && fingerprints > 0,
+                        fingerprintCount = fingerprints,
+                        assetLinksLatencyMs = assetLatency,
+                        releasesOk = relCode in 200..299,
+                        liveReleaseTag = relTag,
+                        releasesLatencyMs = relLatency,
+                    )
+                }.getOrElse { err ->
+                    WebsiteHealthResult(
+                        assetLinksOk = false,
+                        fingerprintCount = 0,
+                        assetLinksLatencyMs = 0L,
+                        releasesOk = false,
+                        liveReleaseTag = null,
+                        releasesLatencyMs = 0L,
+                        error = err.message ?: "Request failed",
+                    )
+                }
+            }
+            result = checked
+            checking = false
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = Color(0xFF10B981),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Live Website & App Links Check",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                OutlinedButton(
+                    onClick = ::runCheck,
+                    enabled = !checking,
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Text(
+                        text = if (checking) "Checking..." else if (result == null) "Run Check" else "Re-test",
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Tests auramusic-web-psi.vercel.app/.well-known/assetlinks.json & /api/releases live from this phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+            )
+
+            result?.let { r ->
+                Spacer(Modifier.height(10.dp))
+                if (r.error != null) {
+                    Text(
+                        text = "Check error: ${r.error}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                    )
+                } else {
+                    Text(
+                        text = "• App Links (`assetlinks.json`): " +
+                            if (r.assetLinksOk) "VERIFIED (${r.fingerprintCount} SHA-256 keys · ${r.assetLinksLatencyMs}ms)"
+                            else "FAILED (${r.assetLinksLatencyMs}ms)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (r.assetLinksOk) Color(0xFF10B981) else MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "• Live Releases API (`/api/releases`): " +
+                            if (r.releasesOk) "ONLINE · Latest ${r.liveReleaseTag ?: "unknown"} (${r.releasesLatencyMs}ms)"
+                            else "UNREACHABLE (${r.releasesLatencyMs}ms)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (r.releasesOk) Color(0xFF38BDF8) else MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
                     )
                 }
             }
