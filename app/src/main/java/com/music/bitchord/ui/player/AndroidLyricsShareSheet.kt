@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,7 +53,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.listentogether.ListenTogether
+import com.music.bitchord.ui.screens.PartyChatCodec
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.replay.ShareAction
@@ -85,6 +89,7 @@ internal fun AndroidLyricsShareSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val partyState by ListenTogether.state.collectAsStateWithLifecycle()
 
     var image by remember(request) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(request) { mutableStateOf(false) }
@@ -330,6 +335,42 @@ internal fun AndroidLyricsShareSheet(
                         }
                     },
                 )
+            }
+
+            // 1-Tap Drop Selected Lyric Lines Straight Into Active Jam Chat
+            if (partyState.inParty) {
+                val quotePreview = remember(request) {
+                    request.lines
+                        .filterNot { it.isGap }
+                        .joinToString(" / ") { it.text.trim() }
+                        .trim()
+                }
+                if (quotePreview.isNotBlank()) {
+                    ShareAction(
+                        label = "Drop Lyrics to Jam Chat (#${partyState.code ?: "Room"})",
+                        icon = Icons.Rounded.GraphicEq,
+                        accent = false,
+                        enabled = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            haptics.play(Haptic.Select)
+                            ListenTogether.sendChatMessage(
+                                text = PartyChatCodec.encodeMoment(
+                                    trackTitle = request.song.title,
+                                    artist = request.song.artist,
+                                    timestampMs = ListenTogether.partyPositionMs() ?: 0L,
+                                    quote = quotePreview,
+                                ),
+                            )
+                            Toast.makeText(
+                                context,
+                                "Dropped lyric moment into Jam chat!",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            onDismiss()
+                        },
+                    )
+                }
             }
         }
     }

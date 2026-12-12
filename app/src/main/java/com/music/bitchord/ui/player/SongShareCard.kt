@@ -88,6 +88,7 @@ suspend fun renderSongShareCard(
     aspectRatio: SongShareAspectRatio = SongShareAspectRatio.STORY_9_16,
     visualizer: SongShareVisualizer = SongShareVisualizer.BARS,
     lyricsLines: List<String> = emptyList(),
+    startTimestampLabel: String? = null,
 ): Bitmap = withContext(Dispatchers.Default) {
     val cardW = CARD_W
     val cardH = if (aspectRatio == SongShareAspectRatio.SQUARE_1_1) 1080 else 1920
@@ -98,7 +99,7 @@ suspend fun renderSongShareCard(
     val canvas = Canvas(bitmap)
 
     // 1. Draw Background according to selected palette
-    drawBackground(canvas, cover, palette, cardW.toFloat(), cardH.toFloat())
+    drawShareBackground(canvas, cover, palette, cardW.toFloat(), cardH.toFloat())
 
     // 2. Draw Content based on selected template
     when (template) {
@@ -120,8 +121,11 @@ suspend fun renderSongShareCard(
         }
     }
 
-    // 3. Draw Bottom Brand Footer (Optically Centered Frosted Pill Badge)
-    drawBrandFooter(canvas, context, type, cardW.toFloat(), cardH.toFloat())
+    // 3. Optional Timestamp Pill + Bottom Brand Footer
+    startTimestampLabel?.takeIf { it.isNotBlank() }?.let { tsLabel ->
+        drawTimestampPill(canvas, type, tsLabel, cardW.toFloat(), cardH.toFloat())
+    }
+    drawShareBrandFooter(canvas, context, type, cardW.toFloat(), cardH.toFloat())
 
     bitmap
 }
@@ -145,7 +149,7 @@ suspend fun renderSongShareCard(
     lyricsLines = lyricsLines,
 )
 
-private fun drawBackground(
+internal fun drawShareBackground(
     canvas: Canvas,
     cover: Bitmap?,
     palette: SongSharePalette,
@@ -731,7 +735,7 @@ private fun drawVisualizer(
  * [ (Aura Waves) AuraMusic ]
  * Perfect baseline and visual centering, fixing the misaligned raw vector issue.
  */
-private fun drawBrandFooter(
+internal fun drawShareBrandFooter(
     canvas: Canvas,
     context: Context,
     type: Fonts,
@@ -797,4 +801,41 @@ private fun drawBrandFooter(
     val textBaseline = footerCenterY - (fontMetrics.ascent + fontMetrics.descent) / 2f
     canvas.drawText(brandText, logoLeft + logoW + iconGap, textBaseline, brandPaint)
     canvas.drawText(byText, logoLeft + logoW + iconGap + brandWidth, textBaseline, byPaint)
+}
+
+private fun drawTimestampPill(
+    canvas: Canvas,
+    type: Fonts,
+    label: String,
+    cardW: Float,
+    cardH: Float,
+) {
+    val pillCenterY = cardH - 168f
+    val labelPaint = type.label(21f, 0xFF00E5FF.toInt()).apply {
+        letterSpacing = 0.04f
+    }
+    val textW = labelPaint.measureText(label)
+    val metrics = labelPaint.fontMetrics
+    val padH = 22f
+    val padV = 10f
+    val pillW = textW + padH * 2
+    val pillH = (metrics.descent - metrics.ascent) + padV * 2
+    val pillRect = RectF(
+        (cardW - pillW) / 2f,
+        pillCenterY - pillH / 2f,
+        (cardW + pillW) / 2f,
+        pillCenterY + pillH / 2f,
+    )
+    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x52000000.toInt()
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f
+        color = 0x7A00E5FF
+    }
+    canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, bgPaint)
+    canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, strokePaint)
+    val baseline = pillCenterY - (metrics.ascent + metrics.descent) / 2f
+    canvas.drawText(label, (cardW - textW) / 2f, baseline, labelPaint)
 }
