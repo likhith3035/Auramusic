@@ -148,13 +148,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         // format or key change between builds can't serve stale or mismatched
         // bytes from a cache the new code didn't write.
         if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
-            SingletonImageLoader.get(this).let { loader ->
-                loader.memoryCache?.clear()
-                CoroutineScope(Dispatchers.IO).launch {
-                    AudioCache.clear()
-                    loader.diskCache?.clear()
-                }
-            }
+            com.music.bitchord.data.cache.CacheManager.clearOnVersionUpgrade(this)
+        } else {
+            com.music.bitchord.data.cache.CacheManager.runStartupMaintenance(this)
         }
         // Initialize LastFM with saved settings if available
         initLastfm()
@@ -205,13 +201,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.20)
+                    .maxSizePercent(context, com.music.bitchord.data.cache.CacheManager.COIL_MEMORY_CACHE_PERCENT)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
+                    .maxSizeBytes(com.music.bitchord.data.cache.CacheManager.COIL_DISK_CACHE_BYTES)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as

@@ -345,7 +345,7 @@ object LyricsRepository {
 
     private const val MAX_MEMORY_CACHE = 200
     private const val CACHE_DIRECTORY = "lyrics_cache"
-    private const val MAX_DISK_CACHE_BYTES = 50L * 1024L * 1024L
+    private const val MAX_DISK_CACHE_BYTES = 16L * 1024L * 1024L
 
     private val json by lazy { Json { ignoreUnknownKeys = true; isLenient = true } }
     private val diskMutex = Mutex()
@@ -403,14 +403,23 @@ object LyricsRepository {
         }
     }
 
-    private fun trimDiskCache(directory: File) {
+    private fun trimDiskCache(directory: File, maxBytes: Long = MAX_DISK_CACHE_BYTES) {
         val files = directory.listFiles { file -> file.extension == "gz" }
             ?.sortedByDescending(File::lastModified)
             .orEmpty()
         var kept = 0L
         files.forEach { file ->
             kept += file.length()
-            if (kept > MAX_DISK_CACHE_BYTES) file.delete()
+            if (kept > maxBytes) file.delete()
+        }
+    }
+
+    /** Trims persisted lyrics cache down to [maxBytes] (e.g., under low-storage pressure). */
+    suspend fun trimTo(maxBytes: Long) = withContext(Dispatchers.IO) {
+        diskMutex.withLock {
+            val root = cacheDir ?: return@withLock
+            val directory = File(root, CACHE_DIRECTORY)
+            if (directory.isDirectory) trimDiskCache(directory, maxBytes.coerceAtLeast(0L))
         }
     }
 

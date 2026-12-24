@@ -2,6 +2,7 @@ package com.music.bitchord.data.remote
 
 import android.content.Context
 import android.net.Uri
+import android.util.LruCache
 import com.music.bitchord.data.model.Song
 import java.io.File
 import java.security.MessageDigest
@@ -29,9 +30,10 @@ import kotlinx.coroutines.withContext
  */
 object RemoteArtworkStore {
 
-    private const val MAX_DIR_BYTES = 100L * 1024 * 1024
+    private const val MAX_DIR_BYTES = 32L * 1024 * 1024
+    private const val MAX_MEMORY_ENTRIES = 256
 
-    private val memory = ConcurrentHashMap<String, String>()
+    private val memory = LruCache<String, String>(MAX_MEMORY_ENTRIES)
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<String?>>()
     private val claimed = ConcurrentHashMap.newKeySet<String>()
     private val inFlightLock = Mutex()
@@ -43,10 +45,10 @@ object RemoteArtworkStore {
     suspend fun resolveArt(context: Context, song: Song): String? {
         song.thumbnailUrl?.let { return it }
         val key = song.videoId
-        memory[key]?.let { return it }
+        memory.get(key)?.let { return it }
         val appContext = context.applicationContext
         diskHit(appContext, key)?.let {
-            memory[key] = it
+            memory.put(key, it)
             return it
         }
         val job = inFlightLock.withLock {
@@ -65,7 +67,13 @@ object RemoteArtworkStore {
                 }
             }
         }
-        return runCatching { job.await() }.getOrNull()?.also { memory[key] = it }
+        return runCatching { job.await() }.getOrNull()?.also { memory.put(key, it) }
+    }
+
+    /** Clears extracted remote artwork from memory and disk. Call off the main thread. */
+    fun clear(context: Context) {
+        memory.evictAll()
+        runCatching { File(context.cacheDir, "remote_art").deleteRecursively() }
     }
 
     private suspend fun extractAndStore(context: Context, song: Song, key: String): String? =

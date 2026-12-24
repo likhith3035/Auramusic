@@ -2831,6 +2831,7 @@ private suspend fun shareChatImage(context: Context, rawData: String) = withCont
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
+        com.music.bitchord.data.cache.CacheManager.trimSharedCache(context)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"

@@ -78,8 +78,17 @@ class DynamicLruCacheEvictor(
         }
     }
 
+    /**
+     * Effective ceiling on protected head spans: never exceeds 25% of [maxBytes]
+     * so lowering the cache limit to 128 MB or 256 MB cannot pin most of the cache.
+     */
+    private fun effectiveHeadBudget(limitBytes: Long): Long {
+        if (limitBytes == Long.MAX_VALUE || limitBytes <= 0L) return headBudgetBytes
+        return minOf(headBudgetBytes, limitBytes / 4L)
+    }
+
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
-        if (isHead(span) && protectedSize + span.length <= headBudgetBytes) {
+        if (isHead(span) && protectedSize + span.length <= effectiveHeadBudget(maxBytes)) {
             protectedHeads.add(span)
             protectedSize += span.length
         } else {
@@ -108,10 +117,25 @@ class DynamicLruCacheEvictor(
      * the next write to notice — otherwise a lowered limit only takes effect
      * whenever the listener next happens to play something.
      */
-    fun applyNow(cache: Cache) = evictCache(cache, 0)
+    fun applyNow(cache: Cache) = evictCache(cache, 0, maxBytes)
 
-    private fun evictCache(cache: Cache, requiredSpace: Long) {
-        while (currentSize + requiredSpace > maxBytes) {
+    /**
+     * Temporarily evicts down to `minOf(maxBytes, targetBytes)` without mutating
+     * the user's configured [maxBytes] (e.g., under low-storage pressure).
+     */
+    fun trimTo(cache: Cache, targetBytes: Long) {
+        val effectiveLimit = minOf(maxBytes, targetBytes.coerceAtLeast(0L))
+        evictCache(cache, 0, effectiveLimit)
+    }
+
+    private fun evictCache(cache: Cache, requiredSpace: Long, limitBytes: Long = maxBytes) {
+        val allowedHeads = effectiveHeadBudget(limitBytes)
+        while (protectedSize > allowedHeads) {
+            val oldest = protectedHeads.pollFirst() ?: break
+            protectedSize -= oldest.length
+            leastRecentlyUsed.add(oldest)
+        }
+        while (currentSize + requiredSpace > limitBytes) {
             if (leastRecentlyUsed.isNotEmpty()) {
                 cache.removeSpan(leastRecentlyUsed.first())
                 continue

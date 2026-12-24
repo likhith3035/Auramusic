@@ -90,6 +90,10 @@ object LyricsTranslation {
         @Synchronized fun put(key: String, value: CachedTranslation) {
             entries[key] = value
         }
+
+        @Synchronized fun clear() {
+            entries.clear()
+        }
     }
 
     /**
@@ -613,6 +617,15 @@ object LyricsTranslation {
         files.forEach { file ->
             kept += file.length()
             if (kept > MAX_CACHE_BYTES) file.delete()
+        }
+    }
+
+    /** Drops both in-memory and on-disk translated lyrics cache. */
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        memory.clear()
+        diskMutex.withLock {
+            val root = cacheDir ?: return@withLock
+            File(root, CACHE_DIRECTORY).deleteRecursively()
         }
     }
 }

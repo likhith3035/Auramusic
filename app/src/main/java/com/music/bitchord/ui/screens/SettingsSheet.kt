@@ -357,6 +357,8 @@ fun SettingsScreen(
     var showChangelog by remember { mutableStateOf(false) }
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
+    var confirmClearAllCaches by remember { mutableStateOf(false) }
+    var cacheRefreshTick by remember { mutableStateOf(0) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
     val auraAiUnlocked by AppSettings.auraAiUnlocked.collectAsStateWithLifecycle()
@@ -1764,26 +1766,36 @@ fun SettingsScreen(
         val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
         val unlimitedLabel = stringResource(R.string.song_cache_unlimited)
         val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
-        var cachedFootprint by remember { mutableStateOf<Pair<Int, Long>?>(null) }
-        LaunchedEffect(showCacheFolder, confirmClearSongCache) {
-            val songs = withContext(Dispatchers.IO) {
-                runCatching { AudioCache.cachedSongs() }.getOrDefault(emptyList())
+        var cacheSnapshot by remember { mutableStateOf<com.music.bitchord.data.cache.CacheManager.CacheSnapshot?>(null) }
+        var cachedTrackCount by remember { mutableStateOf(0) }
+        LaunchedEffect(showCacheFolder, confirmClearSongCache, confirmClearAllCaches, cacheRefreshTick) {
+            val (snapshot, count) = withContext(Dispatchers.IO) {
+                val snap = runCatching {
+                    com.music.bitchord.data.cache.CacheManager.snapshot(context)
+                }.getOrNull()
+                val songs = runCatching { AudioCache.cachedSongs() }.getOrDefault(emptyList())
+                snap to songs.size
             }
-            cachedFootprint = songs.size to songs.sumOf { it.bytes }
+            cacheSnapshot = snapshot
+            cachedTrackCount = count
         }
         SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
-            row("Cache footprint", "storage", "used", "space", "cache", "size") {
-                val footprint = cachedFootprint
-                val usedSubtitle = if (footprint == null) {
-                    "Measuring cached tracks..."
+            row("Cache footprint", "storage", "used", "space", "cache", "size", "canvas", "lyrics") {
+                val snap = cacheSnapshot
+                val fmt = com.music.bitchord.data.cache.CacheManager::formatBytes
+                val usedSubtitle = if (snap == null) {
+                    "Measuring all app caches..."
                 } else {
-                    val mb = footprint.second / (1024.0 * 1024.0)
-                    val formatted = if (mb >= 1024.0) {
-                        "%.1f GB".format(Locale.ROOT, mb / 1024.0)
-                    } else {
-                        "%.1f MB".format(Locale.ROOT, mb)
-                    }
-                    "${footprint.first} cached tracks · $formatted used (limit: $cacheLimitLabel)"
+                    val total = fmt(snap.totalBytes)
+                    val breakdown = buildList {
+                        add("Audio ${fmt(snap.audioBytes)} ($cachedTrackCount)")
+                        if (snap.canvasBytes > 0L) add("Canvas ${fmt(snap.canvasBytes)}")
+                        val imgTotal = snap.imageBytes + snap.remoteArtBytes
+                        if (imgTotal > 0L) add("Images ${fmt(imgTotal)}")
+                        if (snap.lyricsBytes > 0L) add("Lyrics ${fmt(snap.lyricsBytes)}")
+                        if (snap.otherBytes > 0L) add("Other ${fmt(snap.otherBytes)}")
+                    }.joinToString(" · ")
+                    "$total total · $breakdown"
                 }
                 SettingsRow(
                     icon = Icons.Rounded.Storage,
@@ -1811,6 +1823,16 @@ fun SettingsScreen(
                 )
             }
             val songCacheLimitTitle = stringResource(R.string.song_cache_limit)
+            val cacheStopsMb = remember {
+                listOf(128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 10240, CACHE_UNLIMITED_STOP_MB)
+            }
+            val selectedCacheStopIndex = remember(cacheLimitMb, cacheUnlimited) {
+                if (cacheUnlimited) {
+                    cacheStopsMb.lastIndex
+                } else {
+                    cacheStopsMb.dropLast(1).indices.minByOrNull { kotlin.math.abs(cacheStopsMb[it] - cacheLimitMb) } ?: 1
+                }
+            }
             row(songCacheLimitTitle, "cache", "space", "unlimited") {
                 SliderRow(
                     icon = Icons.Rounded.Storage,
@@ -1822,13 +1844,18 @@ fun SettingsScreen(
                         else -> stringResource(R.string.song_cache_limit_subtitle)
                     },
                     value = cacheLimitLabel,
-                    sliderValue = cacheLimitMb.toFloat(),
-                    onSliderValue = {
-                        AppSettings.setAudioCacheLimitBytes(it.roundToInt().toLong() * 1024 * 1024)
+                    sliderValue = selectedCacheStopIndex.toFloat(),
+                    onSliderValue = { idx ->
+                        val pickedMb = cacheStopsMb[idx.roundToInt().coerceIn(0, cacheStopsMb.lastIndex)]
+                        val bytes = if (pickedMb == CACHE_UNLIMITED_STOP_MB) {
+                            AppSettings.UNLIMITED_CACHE_LIMIT_BYTES
+                        } else {
+                            pickedMb.toLong() * 1024 * 1024
+                        }
+                        AppSettings.setAudioCacheLimitBytes(bytes)
                     },
-                    valueRange = (AppSettings.DEFAULT_CACHE_LIMIT_BYTES / (1024 * 1024)).toFloat()..
-                        CACHE_UNLIMITED_STOP_MB.toFloat(),
-                    steps = 19,
+                    valueRange = 0f..cacheStopsMb.lastIndex.toFloat(),
+                    steps = cacheStopsMb.size - 2,
                 )
             }
             val clearSongCacheTitle = stringResource(R.string.clear_song_cache)
@@ -1847,11 +1874,19 @@ fun SettingsScreen(
                     title = clearImageCacheTitle,
                     subtitle = stringResource(R.string.clear_image_cache_subtitle),
                     onClick = {
-                        val loader = SingletonImageLoader.get(context)
-                        loader.memoryCache?.clear()
-                        loader.diskCache?.clear()
-                        Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                        com.music.bitchord.data.cache.CacheManager.clearImageCaches(context) {
+                            cacheRefreshTick++
+                            Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                        }
                     },
+                )
+            }
+            row("Clear all caches", "cache", "free space", "canvas", "lyrics", "temp", "cleanup") {
+                SettingsRow(
+                    icon = Icons.Rounded.DeleteSweep,
+                    title = "Clear all caches",
+                    subtitle = "Removes audio, canvas, artwork, lyrics, and temporary cache files",
+                    onClick = { confirmClearAllCaches = true },
                 )
             }
         }
@@ -2691,6 +2726,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     confirmClearSongCache = false
                     AudioCache.clear {
+                        cacheRefreshTick++
                         Toast.makeText(context, context.getString(R.string.song_cache_cleared), Toast.LENGTH_SHORT).show()
                     }
                 }) {
@@ -2699,6 +2735,32 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearSongCache = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmClearAllCaches) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAllCaches = false },
+            title = { Text("Clear all caches?") },
+            text = {
+                Text("This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearAllCaches = false
+                    com.music.bitchord.data.cache.CacheManager.clearAll(context) {
+                        cacheRefreshTick++
+                        Toast.makeText(context, "All caches cleared", Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text(stringResource(R.string.clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAllCaches = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },

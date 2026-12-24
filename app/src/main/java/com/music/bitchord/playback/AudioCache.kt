@@ -73,10 +73,10 @@ object AudioCache {
     private const val TAG = "BitChord"
 
     /**
-     * The disk budget, straight from [AppSettings] — 512MB by default, roughly
-     * 150 tracks at the highest bitrate offered, adjustable up to 10GB — or
-     * unlimited — from Settings. Least-recently-used entries are dropped past it, so it's a
-     * ceiling rather than something the listener has to manage day to day.
+     * The disk budget, straight from [AppSettings] — 256MB by default, adjustable
+     * from 128MB up to 10GB — or unlimited — from Settings. Least-recently-used
+     * entries are dropped past it, so it's a ceiling rather than something the
+     * listener has to manage day to day.
      */
     private val evictor = DynamicLruCacheEvictor(AppSettings.DEFAULT_CACHE_LIMIT_BYTES)
 
@@ -239,6 +239,10 @@ object AudioCache {
 
     /** Drops everything on disk. The listener asked; no grace period. */
     fun clear(onComplete: () -> Unit = {}) {
+        if (!::cache.isInitialized) {
+            onComplete()
+            return
+        }
         cancel()
         // The bookkeeping describes bytes that are about to stop existing: a
         // one-round-per-track claim over an entry that just got deleted starts
@@ -255,6 +259,18 @@ object AudioCache {
             cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
             _contentsChanged.value++
             withContext(Dispatchers.Main) { onComplete() }
+        }
+    }
+
+    /**
+     * Temporarily trims disk usage down to [maxBytes] (e.g., under low-storage
+     * pressure) without changing the listener's configured cache ceiling.
+     */
+    fun trimTo(maxBytes: Long) {
+        if (!::cache.isInitialized) return
+        scope.launch {
+            runCatching { evictor.trimTo(cache, maxBytes) }
+            _contentsChanged.value++
         }
     }
 
