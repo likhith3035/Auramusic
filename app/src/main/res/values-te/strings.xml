@@ -1339,4 +1339,21 @@
     <string name="milestones_stone_hours">గంటల స్టోన్</string>
     <string name="milestones_stone_artist">టాప్ ఆర్టిస్ట్</string>
     <string name="milestones_stone_anthem">టాప్ పాట</string>
+    <string name="feedback_and_support">ఫీడ్‌బ్యాక్ &amp; సపోర్ట్</string>
+    <string name="report_bug">బగ్ రిపోర్ట్ చేయండి</string>
+    <string name="report_bug_subtitle">పరికరం &amp; యాప్ వివరాలతో GitHub Issues తెరవండి</string>
+    <string name="suggest_feature">ఫీచర్ సూచించండి</string>
+    <string name="suggest_feature_subtitle">కొత్త ఆలోచనలు లేదా మెరుగుదలలను GitHubలో పంచుకోండి</string>
+    <string name="email_developer">డెవలపర్‌కు ఇమెయిల్ చేయండి</string>
+    <string name="email_developer_subtitle">GitHub ఖాతా లేదా? నేరుగా ఇమెయిల్ ద్వారా ఫీడ్‌బ్యాక్ పంపండి</string>
+    <string name="copy_diagnostics">డయాగ్నోస్టిక్స్ కాపీ చేయండి</string>
+    <string name="copy_diagnostics_subtitle">యాప్ వెర్షన్, Android వెర్షన్ &amp; క్యాష్ వివరాలను కాపీ చేయండి</string>
+    <string name="diagnostics_copied">డయాగ్నోస్టిక్స్ క్లిప్‌బోర్డ్‌కు కాపీ చేయబడ్డాయి</string>
+    <string name="support_and_social">సపోర్ట్ &amp; కమ్యూనిటీ</string>
+    <string name="support_and_social_subtitle">అధికారిక వెబ్‌సైట్, Instagram @lucky__likhith &amp; GitHub</string>
+    <string name="support_dialog_title">ఫీడ్‌బ్యాక్ &amp; సపోర్ట్</string>
+    <string name="support_dialog_subtitle">సమస్యలను నివేదించడం, ఆలోచనలు సూచించడం లేదా డెవలపర్‌తో కనెక్ట్ అవ్వడం ద్వారా AuraMusicను మెరుగుపరచండి.</string>
+    <string name="support_website">వెబ్‌సైట్</string>
+    <string name="no_email_app_copied">ఇమెయిల్ యాప్ కనుగొనబడలేదు — ఇమెయిల్ &amp; వివరాలు కాపీ చేయబడ్డాయి</string>
+    <string name="could_not_open_link">లింక్ తెరవలేకపోయాము</string>
 </resources>

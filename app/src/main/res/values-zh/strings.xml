@@ -1542,4 +1542,21 @@
     <string name="milestones_stone_hours">收听时长</string>
     <string name="milestones_stone_artist">最爱歌手</string>
     <string name="milestones_stone_anthem">年度金曲</string>
+    <string name="feedback_and_support">Feedback &amp; Support</string>
+    <string name="report_bug">Report a bug</string>
+    <string name="report_bug_subtitle">Open GitHub Issues with device &amp; app diagnostics pre-filled</string>
+    <string name="suggest_feature">Suggest a feature</string>
+    <string name="suggest_feature_subtitle">Share ideas or improvements on GitHub</string>
+    <string name="email_developer">Email developer</string>
+    <string name="email_developer_subtitle">No GitHub account? Send feedback directly via email</string>
+    <string name="copy_diagnostics">Copy diagnostics</string>
+    <string name="copy_diagnostics_subtitle">Copy app version, Android version &amp; cache summary</string>
+    <string name="diagnostics_copied">Diagnostics copied to clipboard</string>
+    <string name="support_and_social">Support &amp; community</string>
+    <string name="support_and_social_subtitle">Official website, Instagram @lucky__likhith &amp; GitHub</string>
+    <string name="support_dialog_title">Feedback &amp; Support</string>
+    <string name="support_dialog_subtitle">Help improve AuraMusic by reporting issues, suggesting ideas, or connecting with the developer.</string>
+    <string name="support_website">Website</string>
+    <string name="no_email_app_copied">No email app found — email &amp; diagnostics copied</string>
+    <string name="could_not_open_link">Could not open link</string>
 </resources>

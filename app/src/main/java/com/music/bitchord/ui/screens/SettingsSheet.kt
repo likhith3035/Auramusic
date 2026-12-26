@@ -45,19 +45,24 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness4
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -358,6 +363,7 @@ fun SettingsScreen(
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmClearAllCaches by remember { mutableStateOf(false) }
+    var showSupportDialog by remember { mutableStateOf(false) }
     var cacheRefreshTick by remember { mutableStateOf(0) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
@@ -2233,7 +2239,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "What's New in AuraMusic",
-                    subtitle = "Explore highlights from v3.3 including Music Taste & YouTube Links",
+                    subtitle = "Explore highlights from v$version, DJ Mode & Smart Features",
                     onClick = { com.music.bitchord.AuraIntroLauncher.openWhatsNew.value = true },
                 )
             }
@@ -2271,6 +2277,73 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { showChangelog = true },
+                )
+            }
+        }
+
+        SearchableSettingsGroup(search, header = stringResource(R.string.feedback_and_support)) {
+            val feedbackScope = rememberCoroutineScope()
+            val reportBugTitle = stringResource(R.string.report_bug)
+            row(reportBugTitle, "bug", "issue", "crash", "error", "github", "report", "support") {
+                SettingsRow(
+                    icon = Icons.Rounded.BugReport,
+                    title = reportBugTitle,
+                    subtitle = stringResource(R.string.report_bug_subtitle),
+                    onClick = {
+                        feedbackScope.launch {
+                            val report = com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.buildDiagnosticsReport(context)
+                            com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openBugReportGitHub(context, report)
+                        }
+                    },
+                )
+            }
+            val suggestFeatureTitle = stringResource(R.string.suggest_feature)
+            row(suggestFeatureTitle, "feature", "idea", "suggestion", "request", "github", "feedback") {
+                SettingsRow(
+                    icon = Icons.Rounded.Lightbulb,
+                    title = suggestFeatureTitle,
+                    subtitle = stringResource(R.string.suggest_feature_subtitle),
+                    onClick = {
+                        com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openFeatureSuggestionGitHub(context)
+                    },
+                )
+            }
+            val emailDeveloperTitle = stringResource(R.string.email_developer)
+            row(emailDeveloperTitle, "email", "contact", "mail", "developer", "feedback", "support") {
+                SettingsRow(
+                    icon = Icons.Rounded.Email,
+                    title = emailDeveloperTitle,
+                    subtitle = stringResource(R.string.email_developer_subtitle),
+                    onClick = {
+                        feedbackScope.launch {
+                            val report = com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.buildDiagnosticsReport(context)
+                            com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openFeedbackEmail(context, report)
+                        }
+                    },
+                )
+            }
+            val copyDiagnosticsTitle = stringResource(R.string.copy_diagnostics)
+            row(copyDiagnosticsTitle, "diagnostics", "debug", "copy", "info", "version", "bug", "support") {
+                SettingsRow(
+                    icon = Icons.Rounded.ContentCopy,
+                    title = copyDiagnosticsTitle,
+                    subtitle = stringResource(R.string.copy_diagnostics_subtitle),
+                    onClick = {
+                        feedbackScope.launch {
+                            val report = com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.buildDiagnosticsReport(context)
+                            com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.copyDiagnostics(context, report)
+                            Toast.makeText(context, context.getString(R.string.diagnostics_copied), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+            val supportSocialTitle = stringResource(R.string.support_and_social)
+            row(supportSocialTitle, "support", "instagram", "website", "github", "donate", "help", "about") {
+                SettingsRow(
+                    icon = Icons.Rounded.Favorite,
+                    title = supportSocialTitle,
+                    subtitle = stringResource(R.string.support_and_social_subtitle),
+                    onClick = { showSupportDialog = true },
                 )
             }
         }
@@ -3149,6 +3222,46 @@ fun SettingsScreen(
     if (showTelemetryPulseSheet) {
         AuraTelemetryPulseSheet(
             onDismiss = { showTelemetryPulseSheet = false },
+        )
+    }
+
+    if (showSupportDialog) {
+        val supportScope = rememberCoroutineScope()
+        com.music.bitchord.ui.screens.settings.AuraSupportDialog(
+            onDismiss = { showSupportDialog = false },
+            onOpenWebsite = {
+                com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openUrl(
+                    context,
+                    com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.WEBSITE_URL,
+                )
+            },
+            onOpenInstagram = {
+                com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openUrl(
+                    context,
+                    com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.INSTAGRAM_URL,
+                )
+            },
+            onOpenGitHub = {
+                com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openUrl(
+                    context,
+                    com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.GITHUB_REPO_URL,
+                )
+            },
+            onEmailDeveloper = {
+                supportScope.launch {
+                    val report = com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.buildDiagnosticsReport(context)
+                    com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openFeedbackEmail(context, report)
+                }
+            },
+            onReportBug = {
+                supportScope.launch {
+                    val report = com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.buildDiagnosticsReport(context)
+                    com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openBugReportGitHub(context, report)
+                }
+            },
+            onSuggestFeature = {
+                com.music.bitchord.ui.screens.settings.AuraFeedbackSupport.openFeatureSuggestionGitHub(context)
+            },
         )
     }
 }
