@@ -149,7 +149,11 @@ object CacheManager {
      * translations, shared PNGs, and orphan temp files). Leaves downloaded songs,
      * settings, playlists, and active APK updates untouched.
      */
-    fun clearAll(context: Context, onComplete: () -> Unit = {}) {
+    fun clearAll(
+        context: Context,
+        includeLyrics: Boolean = true,
+        onComplete: () -> Unit = {},
+    ) {
         val appContext = context.applicationContext
         val loader = SingletonImageLoader.get(appContext)
         loader.memoryCache?.clear()
@@ -159,8 +163,10 @@ object CacheManager {
                 runCatching { CanvasCache.clear() }
                 runCatching { loader.diskCache?.clear() }
                 runCatching { RemoteArtworkStore.clear(appContext) }
-                runCatching { LyricsRepository.clearCache() }
-                runCatching { LyricsTranslation.clearCache() }
+                if (includeLyrics) {
+                    runCatching { LyricsRepository.clearCache() }
+                    runCatching { LyricsTranslation.clearCache() }
+                }
                 runCatching { File(root, DIR_SHARED).deleteRecursively() }
                 sweepRootTempFiles(root, maxAgeMs = 0L, nowMs = System.currentTimeMillis())
                 withContext(Dispatchers.Main) { onComplete() }
@@ -170,10 +176,11 @@ object CacheManager {
 
     /**
      * Called once after an APK version bump so stale format/key entries from an
-     * older build cannot linger across upgrades.
+     * older build cannot linger across upgrades, while preserving offline lyrics
+     * and translations so listeners keep 0ms cached lyrics after updating.
      */
     fun clearOnVersionUpgrade(context: Context) {
-        clearAll(context)
+        clearAll(context, includeLyrics = false)
     }
 
     private suspend fun trimForLowStorage(context: Context) {
