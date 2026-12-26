@@ -595,13 +595,36 @@ class PlaybackService : MediaLibraryService() {
     private inner class SmartFocusManager : AudioManager.OnAudioFocusChangeListener {
         private var focusRequest: AudioFocusRequest? = null
         private var hasFocus = false
-        var wasPlayingBeforeCall = false
+        private val callResumeTracker = CallResumeTracker()
+        private val resumeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        private val resumeRunnable = Runnable {
+            if (callResumeTracker.consumeScheduledResume(callActiveNow = isCallActive())) {
+                requestFocus()
+                player?.playWhenReady = true
+            }
+        }
+        val wasPlayingBeforeCall: Boolean
+            get() = callResumeTracker.wasPlayingBeforeCall
         var isDucked = false
             private set
         private var modeListener: AudioManager.OnModeChangedListener? = null
 
         val duckMultiplier: Float
             get() = if (isDucked) 0.25f else 1.0f
+
+        private fun cancelScheduledResume() {
+            resumeHandler.removeCallbacks(resumeRunnable)
+        }
+
+        private fun scheduleResumeAfterCall() {
+            cancelScheduledResume()
+            resumeHandler.postDelayed(resumeRunnable, CallResumeTracker.CALL_END_SETTLE_DELAY_MS)
+        }
+
+        fun clearPendingResume() {
+            cancelScheduledResume()
+            callResumeTracker.clear()
+        }
 
         fun initModeListener() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -611,17 +634,22 @@ class PlaybackService : MediaLibraryService() {
                     val isCall = mode == AudioManager.MODE_IN_CALL ||
                         mode == AudioManager.MODE_IN_COMMUNICATION ||
                         mode == AudioManager.MODE_RINGTONE
-                    if (isCall) {
-                        if (player?.playWhenReady == true) {
-                            wasPlayingBeforeCall = true
+                    val action = callResumeTracker.onCallModeChanged(
+                        callActive = isCall,
+                        playerCurrentlyPlaying = player?.playWhenReady == true,
+                        nowMs = SystemClock.elapsedRealtime(),
+                    )
+                    when (action) {
+                        CallResumeTracker.CallModeAction.PAUSE_FOR_CALL -> {
+                            cancelScheduledResume()
                             player?.playWhenReady = false
                             if (com.music.bitchord.data.dj.DjSessionState.isDjActive.value) {
                                 spare?.playWhenReady = false
                             }
                         }
-                    } else if (wasPlayingBeforeCall) {
-                        wasPlayingBeforeCall = false
-                        player?.playWhenReady = true
+                        CallResumeTracker.CallModeAction.CANCEL_RESUME -> cancelScheduledResume()
+                        CallResumeTracker.CallModeAction.SCHEDULE_RESUME -> scheduleResumeAfterCall()
+                        CallResumeTracker.CallModeAction.NONE -> Unit
                     }
                 }
                 modeListener = listener
@@ -637,6 +665,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
         fun release() {
+            cancelScheduledResume()
+            callResumeTracker.clear()
             abandonFocus()
             removeModeListener()
         }
@@ -694,8 +724,8 @@ class PlaybackService : MediaLibraryService() {
                         isDucked = false
                         updateActivePlayerVolume()
                     }
-                    if (wasPlayingBeforeCall && !isCallActive()) {
-                        wasPlayingBeforeCall = false
+                    if (callResumeTracker.onFocusGain(callActiveNow = isCallActive())) {
+                        cancelScheduledResume()
                         player?.playWhenReady = true
                     }
                 }
@@ -703,21 +733,15 @@ class PlaybackService : MediaLibraryService() {
                     isDucked = true
                     updateActivePlayerVolume()
                 }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    hasFocus = false
-                    if (isCallActive()) {
-                        wasPlayingBeforeCall = player?.playWhenReady == true
-                    }
-                    player?.playWhenReady = false
-                    if (com.music.bitchord.data.dj.DjSessionState.isDjActive.value) {
-                        spare?.playWhenReady = false
-                    }
-                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     hasFocus = false
-                    if (isCallActive()) {
-                        wasPlayingBeforeCall = player?.playWhenReady == true
-                    }
+                    cancelScheduledResume()
+                    callResumeTracker.onFocusLost(
+                        wasPlaying = player?.playWhenReady == true,
+                        callActiveNow = isCallActive(),
+                        nowMs = SystemClock.elapsedRealtime(),
+                    )
                     player?.playWhenReady = false
                     if (com.music.bitchord.data.dj.DjSessionState.isDjActive.value) {
                         spare?.playWhenReady = false
@@ -1110,8 +1134,15 @@ class PlaybackService : MediaLibraryService() {
             if (playWhenReady) {
                 player?.let(castPlayback::onLocalStartedPlaying)
                 smartFocusManager.requestFocus()
-            } else if (!smartFocusManager.wasPlayingBeforeCall) {
-                smartFocusManager.abandonFocus()
+            } else {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+                ) {
+                    smartFocusManager.clearPendingResume()
+                }
+                if (!smartFocusManager.wasPlayingBeforeCall) {
+                    smartFocusManager.abandonFocus()
+                }
             }
             if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY || !smartFocusManager.wasPlayingBeforeCall)) {
                 if (com.music.bitchord.data.dj.DjSessionState.isDjActive.value) {
