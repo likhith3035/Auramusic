@@ -39,9 +39,9 @@ export async function renderPageRequest(req) {
 
   let model = {
     kind: 'home',
-    pageTitle: 'AuraMusic — Dual-Deck Studio Player & Listen Together',
-    ogTitle: 'AuraMusic — Sound, in sync everywhere',
-    ogDescription: BRAND.tagline,
+    pageTitle: 'AuraMusic by Kami Likhith — Ad-Free Music Player, Offline Downloads & DJ Mode',
+    ogTitle: 'AuraMusic by Kami Likhith — No-Ads Music Player for Android, PC & TV',
+    ogDescription: 'Download AuraMusic by Kami Likhith (Likhith Kami): free, no-ads music player with offline downloads, Dual-Deck DJ Mode, synced Listen Together rooms, offline Telugu lyrics, and USB DAC audio for Android, Windows, Linux & TV.',
     ogImage: logoAbs,
     canonicalUrl: `${origin}/`,
   };

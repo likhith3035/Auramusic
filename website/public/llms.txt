@@ -1,6 +1,6 @@
 # AuraMusic — Official Website & Download Portal
 
-> Free, open-source, ad-free multiplatform music player engineered by Kami Likhith across Android, Desktop (Windows & Linux), and Android TV.
+> AuraMusic (also known as AuraMusic by Likhith, AuraMusic by Kami Likhith, and Aura Music) is a free, open-source, no-ads music player with offline downloads, Dual-Deck DJ Mode, Listen Together party rooms, and offline Telugu lyrics across Android, Windows, Linux, and Android TV.
 
 ## Links
 - **Official Website & APK Downloads**: https://auramusic-web-psi.vercel.app/
@@ -27,3 +27,9 @@
 - **Portfolio**: https://devlikhith.vercel.app/
 - **Instagram**: https://www.instagram.com/lucky__likhith/
 - **Email**: kamilikhith@gmail.com
+
+## FAQ
+- **Is AuraMusic free with no ads or subscription?** Yes — AuraMusic is 100% free, open-source, and ad-free with no paywall or subscription required, including offline downloads, synced lyrics, Dual-Deck DJ Mode, Listen Together rooms, and USB DAC output.
+- **Who created AuraMusic?** AuraMusic is created and maintained by Kami Likhith (Likhith Kami). Portfolio: https://devlikhith.vercel.app/ · GitHub: https://github.com/likhith3035/Auramusic · Instagram: https://www.instagram.com/lucky__likhith/
+- **What is Kami Likhith's portfolio website?** https://devlikhith.vercel.app/ (features AuraMusic, SV Care Diagnostics, CampusIQ, StudentHub, and other Android, AI & full-stack projects).
+- **Where can I download the official AuraMusic APK safely?** Only from https://auramusic-web-psi.vercel.app/ or https://github.com/likhith3035/Auramusic/releases.

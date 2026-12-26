@@ -49,7 +49,10 @@ async function runTests() {
   assert.ok(ldMatch, 'JSON-LD script tag should be present');
   const ldData = JSON.parse(ldMatch[1]);
   const appNode = ldData['@graph'].find((n) => n['@type'] === 'SoftwareApplication');
+  assert.ok(homeHtml.includes('AuraMusic by Kami Likhith'), 'Home title should include brand and creator');
+  assert.ok(homeHtml.includes('Ad-Free Music Player'), 'Home title should include ad-free phrasing');
   assert.ok(appNode && appNode.operatingSystem, 'SoftwareApplication must declare operatingSystem');
+  assert.ok(Array.isArray(appNode.alternateName) && appNode.alternateName.includes('AuraMusic by Likhith'), 'SoftwareApplication should include alternateName aliases');
   assert.equal(appNode.offers?.price, '0', 'SoftwareApplication must declare free Offer');
   assert.ok(ldData['@graph'].some((n) => n['@type'] === 'FAQPage'), 'Home should emit FAQPage schema');
 

@@ -19,7 +19,7 @@ function buildOpenGraphTags({ kind, title, description, image, canonicalUrl }) {
   const robots = kind === 'home' ? 'index, follow' : 'noindex, follow';
   return `
   <meta name="description" content="${escapeHtml(description)}">
-  <meta name="keywords" content="AuraMusic, Aura Music, AuraMusic APK, Kami Likhith, Likhith Kami, Android music player, free ad-free music app, DJ mode music player, Listen Together party room, USB DAC music player, offline lyrics Telugu, Kotlin Multiplatform music app, Spotify alternative Android">
+  <meta name="keywords" content="AuraMusic, Aura Music, AuraMusic by Likhith, AuraMusic by Kami Likhith, Kami Likhith AuraMusic, Likhith AuraMusic, AuraMusic APK download, AuraMusic latest version, AuraMusic GitHub, ad-free music player, no ads music app, free music player no subscription, offline music player Android, DJ mode music player, Listen Together party room, USB DAC music player, offline lyrics Telugu, Spotify alternative no ads">
   <meta name="author" content="${escapeHtml(DEVELOPER_CREDITS.name)}">
   <meta name="robots" content="${robots}">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
@@ -43,6 +43,7 @@ function buildHomeJsonLd({ canonicalUrl, releases }) {
       {
         '@type': 'WebSite',
         name: BRAND.name,
+        alternateName: ['Aura Music', 'AuraMusic by Likhith', 'AuraMusic by Kami Likhith', 'AuraMusic APK'],
         url: canonicalUrl,
         description: BRAND.tagline,
         author: { '@id': `${canonicalUrl}#creator` },
@@ -63,6 +64,7 @@ function buildHomeJsonLd({ canonicalUrl, releases }) {
       {
         '@type': 'SoftwareApplication',
         name: BRAND.name,
+        alternateName: ['Aura Music', 'AuraMusic by Likhith', 'AuraMusic by Kami Likhith', 'AuraMusic APK'],
         description: BRAND.tagline,
         url: canonicalUrl,
         downloadUrl: BRAND.githubReleasesUrl,

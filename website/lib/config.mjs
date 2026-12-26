@@ -228,6 +228,18 @@ export const APP_COMPARISON = [
 
 export const FAQ_ITEMS = [
   {
+    q: 'Is AuraMusic free with no ads or subscription?',
+    a: 'Yes. AuraMusic is a free, open-source music player with no ads, no paywall, and no subscription required — including offline downloads, 0ms cached synced lyrics, Dual-Deck DJ Mode, Listen Together rooms, and USB DAC audio.',
+  },
+  {
+    q: 'Who created AuraMusic?',
+    a: 'AuraMusic is created and maintained by Kami Likhith (Likhith Kami). You can explore his other Android, AI, and web projects at https://devlikhith.vercel.app/ and follow development on GitHub (github.com/likhith3035/Auramusic) or Instagram (@lucky__likhith).',
+  },
+  {
+    q: 'Where can I download the official AuraMusic APK safely?',
+    a: 'Download the latest signed AuraMusic APK (and older versions) only from this official website (https://auramusic-web-psi.vercel.app/) or GitHub Releases (https://github.com/likhith3035/Auramusic/releases).',
+  },
+  {
     q: 'Why does AuraMusic download as an APK from GitHub instead of the Play Store?',
     a: 'AuraMusic includes system-level audio features (custom YouTube/YouTube Music stream extraction, local SMB/WebDAV network clients, Bit-Perfect USB DAC routing, custom home icon switching, and direct APK self-updates) published as signed open builds on GitHub without Play Store feature restrictions.',
   },
