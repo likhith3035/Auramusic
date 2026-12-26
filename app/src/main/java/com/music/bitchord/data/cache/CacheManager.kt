@@ -144,6 +144,33 @@ object CacheManager {
         }
     }
 
+    /** Clears cached looping canvas video clips. */
+    fun clearCanvasCache(onComplete: () -> Unit = {}) {
+        scope.launch {
+            runCatching { CanvasCache.clear() }
+            withContext(Dispatchers.Main) { onComplete() }
+        }
+    }
+
+    /** Clears cached lyrics and translated lyrics from memory and disk. */
+    fun clearLyricsCache(onComplete: () -> Unit = {}) {
+        scope.launch {
+            runCatching { LyricsRepository.clearCache() }
+            runCatching { LyricsTranslation.clearCache() }
+            withContext(Dispatchers.Main) { onComplete() }
+        }
+    }
+
+    /** Clears exported share images and stale orphan temporary files. */
+    fun clearTempAndSharedCache(context: Context, onComplete: () -> Unit = {}) {
+        val root = context.applicationContext.cacheDir
+        scope.launch {
+            runCatching { File(root, DIR_SHARED).deleteRecursively() }
+            sweepRootTempFiles(root, maxAgeMs = 0L, nowMs = System.currentTimeMillis())
+            withContext(Dispatchers.Main) { onComplete() }
+        }
+    }
+
     /**
      * Clears all disposable app caches (audio, canvas, images, remote art, lyrics,
      * translations, shared PNGs, and orphan temp files). Leaves downloaded songs,

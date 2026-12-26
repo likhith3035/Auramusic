@@ -101,6 +101,10 @@
     <string name="login_failed">Falha ao entrar</string>
     <string name="song_cache_cleared">Cache de músicas limpo</string>
     <string name="image_cache_cleared">Cache de imagens limpo</string>
+    <string name="canvas_cache_cleared">Canvas cache cleared</string>
+    <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
+    <string name="temp_cache_cleared">Temporary files cleared</string>
+    <string name="all_caches_cleared">All caches cleared</string>
     <string name="no_equalizer">Nenhum equalizador do sistema neste dispositivo</string>
     <string name="no_dolby_atmos">Nenhum painel Dolby Atmos neste dispositivo</string>
     <string name="dolby_atmos_open_failed">Não foi possível abrir as configurações do Dolby Atmos</string>
@@ -222,6 +226,16 @@
     <string name="clear_song_cache_subtitle">Libera espaço usado pelo áudio baixado</string>
     <string name="clear_image_cache">Limpar cache de imagens</string>
     <string name="clear_image_cache_subtitle">Libera espaço usado pelas capas de álbum</string>
+    <string name="clear_canvas_cache">Clear canvas cache</string>
+    <string name="clear_canvas_cache_subtitle">Frees space used by looping canvas videos (%1$s)</string>
+    <string name="clear_lyrics_cache">Clear lyrics cache</string>
+    <string name="clear_lyrics_cache_subtitle">Removes cached offline &amp; translated lyrics (%1$s)</string>
+    <string name="clear_temp_cache">Clear temporary &amp; shared files</string>
+    <string name="clear_temp_cache_subtitle">Deletes exported share images &amp; leftover temp files (%1$s)</string>
+    <string name="clear_all_caches">Clear all caches</string>
+    <string name="clear_all_caches_subtitle">Removes audio, canvas, artwork, lyrics, and temporary cache files</string>
+    <string name="clear_all_caches_confirm_title">Clear all caches?</string>
+    <string name="clear_all_caches_confirm_body">This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.</string>
     <string name="play_next_on_swipe">Tocar a seguir ao deslizar</string>
     <string name="dont_repeat_songs">Não repetir músicas na sessão atual</string>
     <string name="stop_music_on_close">Parar música ao fechar pelos recentes</string>

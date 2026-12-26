@@ -109,6 +109,10 @@
     <string name="login_failed">Не удалось войти</string>
     <string name="song_cache_cleared">Кэш песен очищен</string>
     <string name="image_cache_cleared">Кэш изображений очищен</string>
+    <string name="canvas_cache_cleared">Canvas cache cleared</string>
+    <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
+    <string name="temp_cache_cleared">Temporary files cleared</string>
+    <string name="all_caches_cleared">All caches cleared</string>
     <string name="no_equalizer">На этом устройстве нет системного эквалайзера</string>
     <string name="no_dolby_atmos">На этом устройстве нет панели Dolby Atmos</string>
     <string name="dolby_atmos_open_failed">Не удалось открыть настройки Dolby Atmos</string>
@@ -230,6 +234,16 @@
     <string name="clear_song_cache_subtitle">Освобождает место, занятое загруженным аудио</string>
     <string name="clear_image_cache">Очистить кэш изображений</string>
     <string name="clear_image_cache_subtitle">Освобождает место, занятое обложками альбомов</string>
+    <string name="clear_canvas_cache">Clear canvas cache</string>
+    <string name="clear_canvas_cache_subtitle">Frees space used by looping canvas videos (%1$s)</string>
+    <string name="clear_lyrics_cache">Clear lyrics cache</string>
+    <string name="clear_lyrics_cache_subtitle">Removes cached offline &amp; translated lyrics (%1$s)</string>
+    <string name="clear_temp_cache">Clear temporary &amp; shared files</string>
+    <string name="clear_temp_cache_subtitle">Deletes exported share images &amp; leftover temp files (%1$s)</string>
+    <string name="clear_all_caches">Clear all caches</string>
+    <string name="clear_all_caches_subtitle">Removes audio, canvas, artwork, lyrics, and temporary cache files</string>
+    <string name="clear_all_caches_confirm_title">Clear all caches?</string>
+    <string name="clear_all_caches_confirm_body">This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.</string>
     <string name="play_next_on_swipe">Играть следующим при свайпе</string>
     <string name="dont_repeat_songs">Не повторять песни в текущей сессии</string>
     <string name="stop_music_on_close">Останавливать музыку при закрытии из недавних</string>

@@ -101,6 +101,10 @@
     <string name="login_failed">Đăng nhập thất bại</string>
     <string name="song_cache_cleared">Đã xóa bộ nhớ đệm bài hát</string>
     <string name="image_cache_cleared">Đã xóa bộ nhớ đệm hình ảnh</string>
+    <string name="canvas_cache_cleared">Canvas cache cleared</string>
+    <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
+    <string name="temp_cache_cleared">Temporary files cleared</string>
+    <string name="all_caches_cleared">All caches cleared</string>
     <string name="no_equalizer">Thiết bị này không có bộ chỉnh âm hệ thống</string>
     <string name="no_dolby_atmos">Thiết bị này không có bảng điều khiển Dolby Atmos</string>
     <string name="dolby_atmos_open_failed">Không thể mở cài đặt Dolby Atmos</string>
@@ -251,6 +255,16 @@
     <string name="clear_song_cache_subtitle">Giải phóng dung lượng do âm thanh đã tải sử dụng</string>
     <string name="clear_image_cache">Xóa bộ nhớ đệm hình ảnh</string>
     <string name="clear_image_cache_subtitle">Giải phóng dung lượng do ảnh bìa album sử dụng</string>
+    <string name="clear_canvas_cache">Clear canvas cache</string>
+    <string name="clear_canvas_cache_subtitle">Frees space used by looping canvas videos (%1$s)</string>
+    <string name="clear_lyrics_cache">Clear lyrics cache</string>
+    <string name="clear_lyrics_cache_subtitle">Removes cached offline &amp; translated lyrics (%1$s)</string>
+    <string name="clear_temp_cache">Clear temporary &amp; shared files</string>
+    <string name="clear_temp_cache_subtitle">Deletes exported share images &amp; leftover temp files (%1$s)</string>
+    <string name="clear_all_caches">Clear all caches</string>
+    <string name="clear_all_caches_subtitle">Removes audio, canvas, artwork, lyrics, and temporary cache files</string>
+    <string name="clear_all_caches_confirm_title">Clear all caches?</string>
+    <string name="clear_all_caches_confirm_body">This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.</string>
     <string name="play_next_on_swipe">Phát tiếp khi vuốt</string>
     <string name="dont_repeat_songs">Không lặp lại bài hát trong phiên hiện tại</string>
     <string name="stop_music_on_close">Dừng nhạc khi đóng khỏi ứng dụng gần đây</string>

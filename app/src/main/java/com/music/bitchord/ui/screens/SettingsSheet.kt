@@ -1881,11 +1881,71 @@ fun SettingsScreen(
                     },
                 )
             }
-            row("Clear all caches", "cache", "free space", "canvas", "lyrics", "temp", "cleanup") {
+            val fmtCacheBytes = com.music.bitchord.data.cache.CacheManager::formatBytes
+            if ((cacheSnapshot?.canvasBytes ?: 0L) > 0L) {
+                val clearCanvasTitle = stringResource(R.string.clear_canvas_cache)
+                row(clearCanvasTitle, "cache", "canvas", "video", "free space") {
+                    SettingsRow(
+                        icon = Icons.Rounded.DeleteSweep,
+                        title = clearCanvasTitle,
+                        subtitle = stringResource(
+                            R.string.clear_canvas_cache_subtitle,
+                            fmtCacheBytes(cacheSnapshot?.canvasBytes ?: 0L),
+                        ),
+                        onClick = {
+                            com.music.bitchord.data.cache.CacheManager.clearCanvasCache {
+                                cacheRefreshTick++
+                                Toast.makeText(context, context.getString(R.string.canvas_cache_cleared), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                }
+            }
+            if ((cacheSnapshot?.lyricsBytes ?: 0L) > 0L) {
+                val clearLyricsTitle = stringResource(R.string.clear_lyrics_cache)
+                row(clearLyricsTitle, "cache", "lyrics", "translation", "free space") {
+                    SettingsRow(
+                        icon = Icons.Rounded.DeleteSweep,
+                        title = clearLyricsTitle,
+                        subtitle = stringResource(
+                            R.string.clear_lyrics_cache_subtitle,
+                            fmtCacheBytes(cacheSnapshot?.lyricsBytes ?: 0L),
+                        ),
+                        onClick = {
+                            com.music.bitchord.data.cache.CacheManager.clearLyricsCache {
+                                cacheRefreshTick++
+                                Toast.makeText(context, context.getString(R.string.lyrics_cache_cleared), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                }
+            }
+            val tempSharedBytes = (cacheSnapshot?.sharedBytes ?: 0L) + (cacheSnapshot?.tempBytes ?: 0L)
+            if (tempSharedBytes > 0L) {
+                val clearTempTitle = stringResource(R.string.clear_temp_cache)
+                row(clearTempTitle, "cache", "temp", "shared", "cleanup", "free space") {
+                    SettingsRow(
+                        icon = Icons.Rounded.DeleteSweep,
+                        title = clearTempTitle,
+                        subtitle = stringResource(
+                            R.string.clear_temp_cache_subtitle,
+                            fmtCacheBytes(tempSharedBytes),
+                        ),
+                        onClick = {
+                            com.music.bitchord.data.cache.CacheManager.clearTempAndSharedCache(context) {
+                                cacheRefreshTick++
+                                Toast.makeText(context, context.getString(R.string.temp_cache_cleared), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                }
+            }
+            val clearAllCachesTitle = stringResource(R.string.clear_all_caches)
+            row(clearAllCachesTitle, "cache", "free space", "canvas", "lyrics", "temp", "cleanup") {
                 SettingsRow(
                     icon = Icons.Rounded.DeleteSweep,
-                    title = "Clear all caches",
-                    subtitle = "Removes audio, canvas, artwork, lyrics, and temporary cache files",
+                    title = clearAllCachesTitle,
+                    subtitle = stringResource(R.string.clear_all_caches_subtitle),
                     onClick = { confirmClearAllCaches = true },
                 )
             }
@@ -2744,16 +2804,16 @@ fun SettingsScreen(
     if (confirmClearAllCaches) {
         AlertDialog(
             onDismissRequest = { confirmClearAllCaches = false },
-            title = { Text("Clear all caches?") },
+            title = { Text(stringResource(R.string.clear_all_caches_confirm_title)) },
             text = {
-                Text("This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.")
+                Text(stringResource(R.string.clear_all_caches_confirm_body))
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearAllCaches = false
                     com.music.bitchord.data.cache.CacheManager.clearAll(context) {
                         cacheRefreshTick++
-                        Toast.makeText(context, "All caches cleared", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.all_caches_cleared), Toast.LENGTH_SHORT).show()
                     }
                 }) {
                     Text(stringResource(R.string.clear))

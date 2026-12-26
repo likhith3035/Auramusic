@@ -100,6 +100,10 @@
     <string name="login_failed">Échec de la connexion</string>
     <string name="song_cache_cleared">Cache des chansons vidé</string>
     <string name="image_cache_cleared">Cache des images vidé</string>
+    <string name="canvas_cache_cleared">Canvas cache cleared</string>
+    <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
+    <string name="temp_cache_cleared">Temporary files cleared</string>
+    <string name="all_caches_cleared">All caches cleared</string>
     <string name="no_equalizer">Aucun égaliseur système sur cet appareil</string>
     <string name="no_dolby_atmos">Aucun panneau Dolby Atmos sur cet appareil</string>
     <string name="dolby_atmos_open_failed">Impossible d\'ouvrir les paramètres Dolby Atmos</string>
@@ -221,6 +225,16 @@
     <string name="clear_song_cache_subtitle">Libère l\'espace utilisé par l\'audio téléchargé</string>
     <string name="clear_image_cache">Vider le cache des images</string>
     <string name="clear_image_cache_subtitle">Libère l\'espace utilisé par les pochettes d\'album</string>
+    <string name="clear_canvas_cache">Clear canvas cache</string>
+    <string name="clear_canvas_cache_subtitle">Frees space used by looping canvas videos (%1$s)</string>
+    <string name="clear_lyrics_cache">Clear lyrics cache</string>
+    <string name="clear_lyrics_cache_subtitle">Removes cached offline &amp; translated lyrics (%1$s)</string>
+    <string name="clear_temp_cache">Clear temporary &amp; shared files</string>
+    <string name="clear_temp_cache_subtitle">Deletes exported share images &amp; leftover temp files (%1$s)</string>
+    <string name="clear_all_caches">Clear all caches</string>
+    <string name="clear_all_caches_subtitle">Removes audio, canvas, artwork, lyrics, and temporary cache files</string>
+    <string name="clear_all_caches_confirm_title">Clear all caches?</string>
+    <string name="clear_all_caches_confirm_body">This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.</string>
     <string name="play_next_on_swipe">Lire ensuite en glissant</string>
     <string name="dont_repeat_songs">Ne pas répéter les chansons dans la session actuelle</string>
     <string name="stop_music_on_close">Arrêter la musique en fermant depuis les récents</string>

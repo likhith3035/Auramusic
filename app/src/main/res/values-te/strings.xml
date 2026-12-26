@@ -135,6 +135,10 @@
     <string name="login_failed">లాగిన్ విఫలమైంది</string>
     <string name="song_cache_cleared">పాటల క్యాష్ క్లియర్ చేయబడింది</string>
     <string name="image_cache_cleared">చిత్రాల క్యాష్ క్లియర్ చేయబడింది</string>
+    <string name="canvas_cache_cleared">కాన్వాస్ క్యాష్ క్లియర్ చేయబడింది</string>
+    <string name="lyrics_cache_cleared">లిరిక్స్ క్యాష్ క్లియర్ చేయబడింది</string>
+    <string name="temp_cache_cleared">తాత్కాలిక ఫైళ్లు క్లియర్ చేయబడ్డాయి</string>
+    <string name="all_caches_cleared">అన్ని క్యాష్‌లు క్లియర్ చేయబడ్డాయి</string>
     <string name="no_equalizer">ఈ పరికరంలో సిస్టమ్ ఈక్వలైజర్ లేదు</string>
     <string name="no_dolby_atmos">ఈ పరికరంలో Dolby Atmos ప్యానెల్ లేదు</string>
     <string name="dolby_atmos_open_failed">Dolby Atmos సెట్టింగ్‌లను తెరవలేకపోయాము</string>
@@ -356,6 +360,16 @@
     <string name="clear_song_cache_subtitle">డౌన్‌లోడ్ చేసిన ఆడియో వాడిన స్థలాన్ని ఖాళీ చేస్తుంది</string>
     <string name="clear_image_cache">చిత్రాల క్యాష్ క్లియర్ చేయండి</string>
     <string name="clear_image_cache_subtitle">ఆల్బమ్ చిత్రాలు వాడిన స్థలాన్ని ఖాళీ చేస్తుంది</string>
+    <string name="clear_canvas_cache">కాన్వాస్ క్యాష్ క్లియర్ చేయండి</string>
+    <string name="clear_canvas_cache_subtitle">లూపింగ్ కాన్వాస్ వీడియోలు వాడిన స్థలాన్ని ఖాళీ చేస్తుంది (%1$s)</string>
+    <string name="clear_lyrics_cache">లిరిక్స్ క్యాష్ క్లియర్ చేయండి</string>
+    <string name="clear_lyrics_cache_subtitle">ఆఫ్‌లైన్ మరియు అనువదించిన లిరిక్స్‌ను తొలగిస్తుంది (%1$s)</string>
+    <string name="clear_temp_cache">తాత్కాలిక &amp; షేర్ చేసిన ఫైళ్లు క్లియర్ చేయండి</string>
+    <string name="clear_temp_cache_subtitle">షేర్ చిత్రాలు మరియు మిగిలిపోయిన తాత్కాలిక ఫైళ్లను తొలగిస్తుంది (%1$s)</string>
+    <string name="clear_all_caches">అన్ని క్యాష్‌లను క్లియర్ చేయండి</string>
+    <string name="clear_all_caches_subtitle">ఆడియో, కాన్వాస్, చిత్రాలు, లిరిక్స్ మరియు తాత్కాలిక క్యాష్ ఫైళ్లను తొలగిస్తుంది</string>
+    <string name="clear_all_caches_confirm_title">అన్ని క్యాష్‌లను క్లియర్ చేయాలా?</string>
+    <string name="clear_all_caches_confirm_body">ఇది క్యాష్ చేసిన ఆడియో, కాన్వాస్ వీడియోలు, చిత్రాలు, లిరిక్స్, షేర్ చిత్రాలు మరియు తాత్కాలిక ఫైళ్లను ఖాళీ చేస్తుంది. మీ డౌన్‌లోడ్‌లు, ప్లేలిస్ట్‌లు మరియు సెట్టింగ్‌లు అలాగే ఉంటాయి.</string>
     <string name="play_next_on_swipe">స్వైప్ చేస్తే తదుపరి ప్లే</string>
     <string name="dont_repeat_songs">ప్రస్తుత సెషన్‌లో పాటలను రిపీట్ చేయవద్దు</string>
     <string name="stop_music_on_close">ఇటీవలి యాప్‌ల నుండి మూసివేస్తే సంగీతం ఆపండి</string>

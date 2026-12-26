@@ -99,6 +99,10 @@
     <string name="login_failed">लॉगिन विफल रहा</string>
     <string name="song_cache_cleared">गाना कैश साफ़ किया गया</string>
     <string name="image_cache_cleared">इमेज कैश साफ़ किया गया</string>
+    <string name="canvas_cache_cleared">Canvas cache cleared</string>
+    <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
+    <string name="temp_cache_cleared">Temporary files cleared</string>
+    <string name="all_caches_cleared">All caches cleared</string>
     <string name="no_equalizer">इस डिवाइस पर कोई सिस्टम इक्वलाइज़र नहीं है</string>
     <string name="no_dolby_atmos">इस डिवाइस पर कोई Dolby Atmos पैनल नहीं है</string>
     <string name="dolby_atmos_open_failed">Dolby Atmos सेटिंग्स नहीं खोली जा सकीं</string>
@@ -220,6 +224,16 @@
     <string name="clear_song_cache_subtitle">डाउनलोड किए गए ऑडियो द्वारा इस्तेमाल की गई जगह खाली करता है</string>
     <string name="clear_image_cache">इमेज कैश साफ़ करें</string>
     <string name="clear_image_cache_subtitle">एल्बम आर्ट द्वारा इस्तेमाल की गई जगह खाली करता है</string>
+    <string name="clear_canvas_cache">Clear canvas cache</string>
+    <string name="clear_canvas_cache_subtitle">Frees space used by looping canvas videos (%1$s)</string>
+    <string name="clear_lyrics_cache">Clear lyrics cache</string>
+    <string name="clear_lyrics_cache_subtitle">Removes cached offline &amp; translated lyrics (%1$s)</string>
+    <string name="clear_temp_cache">Clear temporary &amp; shared files</string>
+    <string name="clear_temp_cache_subtitle">Deletes exported share images &amp; leftover temp files (%1$s)</string>
+    <string name="clear_all_caches">Clear all caches</string>
+    <string name="clear_all_caches_subtitle">Removes audio, canvas, artwork, lyrics, and temporary cache files</string>
+    <string name="clear_all_caches_confirm_title">Clear all caches?</string>
+    <string name="clear_all_caches_confirm_body">This frees cached audio, canvas videos, artwork, lyrics, shared images, and temporary files. Your downloads, playlists, and settings are kept.</string>
     <string name="play_next_on_swipe">स्वाइप करने पर आगे चलाएं</string>
     <string name="dont_repeat_songs">मौजूदा सेशन में गाने न दोहराएं</string>
     <string name="stop_music_on_close">हाल के ऐप्स से बंद करने पर संगीत रोकें</string>
