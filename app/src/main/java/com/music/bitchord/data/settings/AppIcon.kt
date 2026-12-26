@@ -72,6 +72,24 @@ enum class AppIcon(
         previewRes = R.drawable.ic_preview_christmas,
         isSeasonal = true,
         isRoundOnly = true,
+    ),
+    NEW_YEAR(
+        id = "new_year",
+        titleRes = R.string.app_icon_newyear,
+        subtitleRes = R.string.app_icon_newyear_desc,
+        aliasName = "com.music.bitchord.MainActivityNewYear",
+        previewRes = R.drawable.ic_preview_newyear,
+        isSeasonal = true,
+        isRoundOnly = true,
+    ),
+    SANKRANTHI(
+        id = "sankranthi",
+        titleRes = R.string.app_icon_sankranthi,
+        subtitleRes = R.string.app_icon_sankranthi_desc,
+        aliasName = "com.music.bitchord.MainActivitySankranthi",
+        previewRes = R.drawable.ic_preview_sankranthi,
+        isSeasonal = true,
+        isRoundOnly = true,
     );
 
     companion object {

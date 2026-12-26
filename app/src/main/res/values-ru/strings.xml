@@ -1490,6 +1490,10 @@
     <string name="app_icon_winter_desc">Круглый снежный шар с ледяной волной</string>
     <string name="app_icon_christmas">Рождественское издание</string>
     <string name="app_icon_christmas_desc">Круглая праздничная иконка с ёлкой и колпаком</string>
+    <string name="app_icon_newyear">New Year Edition</string>
+    <string name="app_icon_newyear_desc">Round 2027 edition with fireworks and glowing wave</string>
+    <string name="app_icon_sankranthi">Sankranthi Edition</string>
+    <string name="app_icon_sankranthi_desc">Round harvest festival edition with kite, pongal pot, and rangoli</string>
     <string name="auto_seasonal_icons">Автосмена сезонных иконок</string>
     <string name="auto_seasonal_icons_subtitle">Автоматически включает Зиму (1–20 дек, 27 дек–5 янв) и Рождество (21–26 дек)</string>
     <string name="adaptive_output_audio">Адаптивный звук вывода</string>

@@ -342,6 +342,10 @@
     <string name="app_icon_winter_desc">ఫ్రాస్టెడ్ ఐస్ వేవ్‌తో రౌండ్ స్నో గ్లోబ్ ఎడిషన్</string>
     <string name="app_icon_christmas">క్రిస్మస్ ఎడిషన్</string>
     <string name="app_icon_christmas_desc">శాంటా టోపీ మరియు చెట్టుతో హాలిడే ఎడిషన్</string>
+    <string name="app_icon_newyear">నూతన సంవత్సర ఎడిషన్</string>
+    <string name="app_icon_newyear_desc">బాణసంచా మరియు మెరిసే వేవ్‌తో రౌండ్ 2027 ఎడిషన్</string>
+    <string name="app_icon_sankranthi">సంక్రాంతి ఎడిషన్</string>
+    <string name="app_icon_sankranthi_desc">గాలిపటం, పొంగల్ కుండ మరియు ముగ్గుతో రౌండ్ పండుగ ఎడిషన్</string>
     <string name="auto_seasonal_icons">ఆటో సీజనల్ ఎడిషన్లు</string>
     <string name="auto_seasonal_icons_subtitle">వింటర్ మరియు క్రిస్మస్ సమయాల్లో ఆటోమేటిక్‌గా మారి తర్వాత పాత ఐకాన్ పునరుద్ధరిస్తుంది</string>
     <string name="adaptive_output_audio">అడాప్టివ్ అవుట్‌పుట్ సౌండ్</string>

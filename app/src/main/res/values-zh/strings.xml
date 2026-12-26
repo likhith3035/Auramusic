@@ -1435,6 +1435,10 @@
     <string name="app_icon_winter_desc">冰霜声波圆形雪花球图标</string>
     <string name="app_icon_christmas">圣诞限定版</string>
     <string name="app_icon_christmas_desc">圣诞帽与圣诞树圆形节日图标</string>
+    <string name="app_icon_newyear">New Year Edition</string>
+    <string name="app_icon_newyear_desc">Round 2027 edition with fireworks and glowing wave</string>
+    <string name="app_icon_sankranthi">Sankranthi Edition</string>
+    <string name="app_icon_sankranthi_desc">Round harvest festival edition with kite, pongal pot, and rangoli</string>
     <string name="auto_seasonal_icons">自动季节图标</string>
     <string name="auto_seasonal_icons_subtitle">在冬季（12月1–20日、12月27日–1月5日）与圣诞（12月21–26日）自动切换并恢复</string>
     <string name="adaptive_output_audio">自适应输出音效</string>

@@ -26,13 +26,19 @@ object AppIconManager {
      * and [dayOfMonth] (1..31), or `null` outside seasonal windows:
      * - Dec 1 – Dec 20  -> [AppIcon.WINTER]
      * - Dec 21 – Dec 26 -> [AppIcon.CHRISTMAS]
-     * - Dec 27 – Jan 5  -> [AppIcon.WINTER]
+     * - Dec 27 – Dec 30 -> [AppIcon.WINTER]
+     * - Dec 31 – Jan 2  -> [AppIcon.NEW_YEAR]
+     * - Jan 3 – Jan 5   -> [AppIcon.WINTER]
+     * - Jan 11 – Jan 17 -> [AppIcon.SANKRANTHI]
      */
     internal fun seasonalIconForDate(month: Int, dayOfMonth: Int): AppIcon? = when {
         month == Calendar.DECEMBER + 1 && dayOfMonth in 1..20 -> AppIcon.WINTER
         month == Calendar.DECEMBER + 1 && dayOfMonth in 21..26 -> AppIcon.CHRISTMAS
-        month == Calendar.DECEMBER + 1 && dayOfMonth in 27..31 -> AppIcon.WINTER
-        month == Calendar.JANUARY + 1 && dayOfMonth in 1..5 -> AppIcon.WINTER
+        month == Calendar.DECEMBER + 1 && dayOfMonth in 27..30 -> AppIcon.WINTER
+        month == Calendar.DECEMBER + 1 && dayOfMonth == 31 -> AppIcon.NEW_YEAR
+        month == Calendar.JANUARY + 1 && dayOfMonth in 1..2 -> AppIcon.NEW_YEAR
+        month == Calendar.JANUARY + 1 && dayOfMonth in 3..5 -> AppIcon.WINTER
+        month == Calendar.JANUARY + 1 && dayOfMonth in 11..17 -> AppIcon.SANKRANTHI
         else -> null
     }
 

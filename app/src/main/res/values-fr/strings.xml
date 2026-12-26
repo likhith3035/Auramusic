@@ -1459,6 +1459,10 @@
     <string name="app_icon_winter_desc">Édition boule à neige ronde avec onde glacée</string>
     <string name="app_icon_christmas">Édition Noël</string>
     <string name="app_icon_christmas_desc">Édition festive ronde avec bonnet de Noël et sapin</string>
+    <string name="app_icon_newyear">New Year Edition</string>
+    <string name="app_icon_newyear_desc">Round 2027 edition with fireworks and glowing wave</string>
+    <string name="app_icon_sankranthi">Sankranthi Edition</string>
+    <string name="app_icon_sankranthi_desc">Round harvest festival edition with kite, pongal pot, and rangoli</string>
     <string name="auto_seasonal_icons">Icônes saisonnières automatiques</string>
     <string name="auto_seasonal_icons_subtitle">Bascule vers Hiver (1–20 déc., 27 déc.–5 janv.) et Noël (21–26 déc.) puis restaure votre icône</string>
     <string name="adaptive_output_audio">Son adaptatif selon la sortie</string>

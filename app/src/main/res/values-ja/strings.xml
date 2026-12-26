@@ -1436,6 +1436,10 @@
     <string name="app_icon_winter_desc">氷の波形が入った丸型スノードームアイコン</string>
     <string name="app_icon_christmas">クリスマスエディション</string>
     <string name="app_icon_christmas_desc">サンタ帽とツリー入りの丸型ホリデーアイコン</string>
+    <string name="app_icon_newyear">New Year Edition</string>
+    <string name="app_icon_newyear_desc">Round 2027 edition with fireworks and glowing wave</string>
+    <string name="app_icon_sankranthi">Sankranthi Edition</string>
+    <string name="app_icon_sankranthi_desc">Round harvest festival edition with kite, pongal pot, and rangoli</string>
     <string name="auto_seasonal_icons">季節アイコン自動切替</string>
     <string name="auto_seasonal_icons_subtitle">12月1〜20日・27日〜1月5日はウィンター、12月21〜26日はクリスマスに自動切替します</string>
     <string name="adaptive_output_audio">アダプティブ出力サウンド</string>

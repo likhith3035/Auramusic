@@ -1498,6 +1498,10 @@
     <string name="app_icon_winter_desc">Okrągła kula śnieżna z lodową falą</string>
     <string name="app_icon_christmas">Edycja Świąteczna</string>
     <string name="app_icon_christmas_desc">Okrągła edycja świąteczna z czapką Mikołaja i choinką</string>
+    <string name="app_icon_newyear">New Year Edition</string>
+    <string name="app_icon_newyear_desc">Round 2027 edition with fireworks and glowing wave</string>
+    <string name="app_icon_sankranthi">Sankranthi Edition</string>
+    <string name="app_icon_sankranthi_desc">Round harvest festival edition with kite, pongal pot, and rangoli</string>
     <string name="auto_seasonal_icons">Automatyczne ikony sezonowe</string>
     <string name="auto_seasonal_icons_subtitle">Automatycznie włącza Zimę (1–20 gru, 27 gru–5 sty) i Święta (21–26 gru)</string>
     <string name="adaptive_output_audio">Adaptacyjny dźwięk wyjścia</string>
