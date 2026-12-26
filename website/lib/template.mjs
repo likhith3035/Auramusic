@@ -10,11 +10,21 @@ import {
 } from './config.mjs';
 import { escapeHtml, formatTimestamp } from './metadata.mjs';
 
-function buildOpenGraphTags({ title, description, image, canonicalUrl }) {
+function buildOpenGraphTags({ kind, title, description, image, canonicalUrl }) {
+  const ogType = kind === 'watch'
+    ? 'music.song'
+    : kind === 'playlist'
+      ? 'music.playlist'
+      : 'website';
+  const robots = kind === 'home' ? 'index, follow' : 'noindex, follow';
   return `
   <meta name="description" content="${escapeHtml(description)}">
+  <meta name="keywords" content="AuraMusic, Aura Music, AuraMusic APK, Kami Likhith, Likhith Kami, Android music player, free ad-free music app, DJ mode music player, Listen Together party room, USB DAC music player, offline lyrics Telugu, Kotlin Multiplatform music app, Spotify alternative Android">
+  <meta name="author" content="${escapeHtml(DEVELOPER_CREDITS.name)}">
+  <meta name="robots" content="${robots}">
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <meta property="og:site_name" content="${escapeHtml(BRAND.name)}">
-  <meta property="og:type" content="music.song">
+  <meta property="og:type" content="${ogType}">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:image" content="${escapeHtml(image)}">
@@ -23,6 +33,63 @@ function buildOpenGraphTags({ title, description, image, canonicalUrl }) {
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${escapeHtml(image)}">`;
+}
+
+function buildHomeJsonLd({ canonicalUrl, releases }) {
+  const latestVersion = String(releases?.latest?.version || BRAND.versionFallback).replace(/^v/i, '');
+  const payload = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        name: BRAND.name,
+        url: canonicalUrl,
+        description: BRAND.tagline,
+        author: { '@id': `${canonicalUrl}#creator` },
+      },
+      {
+        '@type': 'Person',
+        '@id': `${canonicalUrl}#creator`,
+        name: DEVELOPER_CREDITS.name,
+        alternateName: ['Kami Likhith', 'Likhith Kami', 'K Likhith', 'lucky__likhith'],
+        url: DEVELOPER_CREDITS.portfolio,
+        sameAs: [
+          DEVELOPER_CREDITS.portfolio,
+          DEVELOPER_CREDITS.github,
+          'https://www.instagram.com/lucky__likhith/',
+          'https://linkedin.com/in/likhith-kami',
+        ],
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: BRAND.name,
+        description: BRAND.tagline,
+        url: canonicalUrl,
+        downloadUrl: BRAND.githubReleasesUrl,
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'Android, Windows, Linux, Android TV',
+        softwareVersion: latestVersion,
+        author: { '@id': `${canonicalUrl}#creator` },
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'INR',
+        },
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: FAQ_ITEMS.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.a,
+          },
+        })),
+      },
+    ],
+  };
+  return `<script type="application/ld+json">${JSON.stringify(payload).replace(/</g, '\\u003c')}</script>`;
 }
 
 function renderSharedStage(model) {
@@ -542,11 +609,13 @@ function renderCredits() {
 export function renderDocument({ model, releases }) {
   const isHome = model.kind === 'home';
   const og = buildOpenGraphTags({
+    kind: model.kind,
     title: model.ogTitle,
     description: model.ogDescription,
     image: model.ogImage,
     canonicalUrl: model.canonicalUrl,
   });
+  const jsonLd = isHome ? buildHomeJsonLd({ canonicalUrl: model.canonicalUrl, releases }) : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -557,6 +626,7 @@ export function renderDocument({ model, releases }) {
   <link rel="icon" type="image/png" href="${BRAND.logo}">
   <link rel="apple-touch-icon" href="${BRAND.logo}">
   ${og}
+  ${jsonLd}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">

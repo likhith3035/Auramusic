@@ -1,0 +1,29 @@
+# AuraMusic — Official Website & Download Portal
+
+> Free, open-source, ad-free multiplatform music player engineered by Kami Likhith across Android, Desktop (Windows & Linux), and Android TV.
+
+## Links
+- **Official Website & APK Downloads**: https://auramusic-web-psi.vercel.app/
+- **GitHub Repository**: https://github.com/likhith3035/Auramusic
+- **Releases Archive**: https://github.com/likhith3035/Auramusic/releases
+- **Creator Portfolio**: https://devlikhith.vercel.app/
+- **Creator Instagram**: https://www.instagram.com/lucky__likhith/ (@lucky__likhith)
+
+## Core Features
+- **Control-Center Player & Custom Quick Tiles**: Full-bleed artwork, marquee credits, user-ordered quick tile rack, live dot-matrix spectrum visualizer, and 1-tap audio output route pill.
+- **Pro Dual-Deck DJ Mode**: 3-band isolator EQ, XY FX filter pad, 6 hot cues per deck, beat loops, AutoMix transitions, and YouTube / YouTube Music link deck loading.
+- **Listen Together Party Rooms**: Clock-synced playback across Android and Desktop with 6-character room codes, QR invites, Party Chat, Voice Notes, and Soundbites.
+- **0ms Offline Lyrics & Audio Engine**: 2-tier RAM + GZIP disk lyrics cache, live bilingual synced lyrics + translation, Bit-Perfect USB DAC routing, and SMB / WebDAV NAS streaming.
+- **Voice Control & Personalization**: Hands-free voice commands, sleep timers, Music DNA Passport, Spotify-style playlist share cards, and 15+ languages including Telugu (తెలుగు).
+- **Smart Cache Manager & Storage Control**: Centralized cache caps, automatic low-storage eviction, offline-lyrics-safe app upgrades, and selective cache cleanup in Settings.
+
+## Platforms & Downloads
+- **Android**: `arm64-v8a` (recommended), `universal`, `armeabi-v7a`, `x86_64` APKs with v1+v2+v3 signing and verified in-app updates.
+- **Desktop**: Windows (`.exe`, `.msi`, portable `.zip`) & Linux (`.AppImage`, `.deb`, `.rpm`).
+- **TV**: Android TV Leanback companion app.
+
+## Creator
+- **Name**: Kami Likhith (K. Likhith / Likhith Kami)
+- **Portfolio**: https://devlikhith.vercel.app/
+- **Instagram**: https://www.instagram.com/lucky__likhith/
+- **Email**: kamilikhith@gmail.com

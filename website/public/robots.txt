@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://auramusic-web-psi.vercel.app/sitemap.xml

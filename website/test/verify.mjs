@@ -42,6 +42,16 @@ async function runTests() {
   assert.ok(homeHtml.includes('Common Questions'), 'Home should include Q&A section');
   assert.ok(homeHtml.includes('lightbox-trigger'), 'Screenshots should open fullscreen lightbox on tap');
   assert.ok(homeHtml.includes('ANDROID TV'), 'Home should render platform matrix');
+  assert.ok(homeHtml.includes('rel="canonical"'), 'Home should emit canonical link');
+  assert.ok(homeHtml.includes('property="og:type" content="website"'), 'Home should emit og:type=website');
+  assert.ok(homeHtml.includes('application/ld+json'), 'Home should emit JSON-LD structured data');
+  const ldMatch = homeHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(ldMatch, 'JSON-LD script tag should be present');
+  const ldData = JSON.parse(ldMatch[1]);
+  const appNode = ldData['@graph'].find((n) => n['@type'] === 'SoftwareApplication');
+  assert.ok(appNode && appNode.operatingSystem, 'SoftwareApplication must declare operatingSystem');
+  assert.equal(appNode.offers?.price, '0', 'SoftwareApplication must declare free Offer');
+  assert.ok(ldData['@graph'].some((n) => n['@type'] === 'FAQPage'), 'Home should emit FAQPage schema');
 
   // 3. Watch route renders OG tags + auramusic:// intent + thumbnail
   const watchHtml = await renderPageRequest({
