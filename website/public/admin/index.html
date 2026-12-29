@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AuraMusic — Remote Card Studio</title>
+  <style>
+    :root {
+      --bg: #07090e;
+      --surface: rgba(255, 255, 255, 0.045);
+      --surface-hover: rgba(255, 255, 255, 0.085);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f5f7fb;
+      --muted: rgba(245, 247, 251, 0.58);
+      --accent: #5ce1e6;
+      --accent2: #9b6bff;
+      --danger: #ff5e7e;
+      --ok: #3ad1a1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 10% 6%, rgba(92,225,230,.10), transparent 34%),
+        radial-gradient(circle at 90% 10%, rgba(155,107,255,.10), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 9, 14, 0.78);
+      backdrop-filter: blur(20px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 99px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      box-shadow: 0 0 16px var(--accent);
+    }
+    .brand h1 { font-size: 15px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+    .brand small { color: var(--muted); font-size: 11px; display: block; }
+    .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+      padding: 4px 9px; border-radius: 999px;
+      border: 1px solid rgba(58,209,161,0.35);
+      background: rgba(58,209,161,0.12); color: var(--ok);
+    }
+    button {
+      font: inherit; font-size: 12px; font-weight: 600;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      padding: 7px 12px; cursor: pointer; transition: 0.15s ease;
+    }
+    button:hover { background: var(--surface-hover); }
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #06090f; border: none; font-weight: 700;
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button.danger { color: var(--danger); border-color: rgba(255,94,126,.3); }
+    button.tiny { font-size: 11px; padding: 5px 8px; border-radius: 8px; }
+    button.active { background: rgba(92,225,230,0.16); border-color: rgba(92,225,230,0.45); color: var(--accent); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 255px minmax(360px, 1fr) 440px;
+      gap: 18px;
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+      align-items: start;
+    }
+    .layout.focus-preview {
+      grid-template-columns: 255px 1fr;
+    }
+    .layout.focus-preview #editorPanel { display: none; }
+    @media (max-width: 1180px) {
+      .layout, .layout.focus-preview { grid-template-columns: 1fr; padding: 12px; gap: 14px; }
+    }
+    @media (max-width: 680px) {
+      header { padding: 12px 14px; }
+      .header-actions { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .phone { width: 100%; max-width: 360px; height: 620px; border-width: 6px; border-radius: 34px; }
+    }
+    .aura-logo-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      margin-bottom: 14px; object-fit: contain;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      backdrop-filter: blur(18px);
+    }
+    .panel h2 {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); margin: 0 0 10px; font-weight: 700;
+    }
+    .tabs { display: flex; gap: 5px; margin-bottom: 12px; }
+    .tab { flex: 1; text-align: center; padding: 7px 6px; font-size: 11.5px; border-radius: 10px; }
+    .tab.active { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.22); }
+    .card-item {
+      padding: 10px 11px; border-radius: 13px; border: 1px solid transparent;
+      background: rgba(255,255,255,0.03); margin-bottom: 7px; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .card-item.active { border-color: rgba(92,225,230,0.45); background: rgba(92,225,230,0.09); }
+    .card-item .meta { min-width: 0; }
+    .card-item .name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-item .sub { font-size: 10.5px; color: var(--muted); }
+    .badge-dot { width: 10px; height: 10px; border-radius: 99px; flex-shrink: 0; background: rgba(255,255,255,0.2); cursor: pointer; border: none; padding: 0; }
+    .badge-dot.on { background: var(--ok); box-shadow: 0 0 9px var(--ok); }
+    .live-pill {
+      font-size: 9px; font-weight: 800; letter-spacing: 0.05em;
+      color: #06090f; background: var(--ok); border-radius: 999px;
+      padding: 2px 6px; margin-left: 5px; vertical-align: middle;
+    }
+    .override-warn {
+      margin: 8px 0 10px; padding: 8px 11px; border-radius: 10px;
+      font-size: 11px; line-height: 1.4;
+      background: rgba(255,181,71,0.12); border: 1px solid rgba(255,181,71,0.35);
+      color: #ffd580; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .preset-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    label { display: block; font-size: 11px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+    .label-row { display: flex; justify-content: space-between; align-items: center; }
+    .counter { font-size: 10px; color: rgba(245,247,251,0.42); font-variant-numeric: tabular-nums; }
+    input[type="text"], input[type="number"], input[type="url"], textarea, select {
+      width: 100%; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.38);
+      color: var(--text); font: inherit; font-size: 12.5px; outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: rgba(92,225,230,0.55); }
+    textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .check-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 11px; border-radius: 11px;
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      margin-top: 8px; font-size: 12.5px;
+    }
+    input[type="color"] {
+      width: 100%; height: 32px; border: 1px solid var(--border);
+      background: rgba(0,0,0,0.4); border-radius: 9px; padding: 2px; cursor: pointer;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .swatch {
+      height: 26px; padding: 0 9px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22); font-size: 10.5px; font-weight: 700;
+      color: #06090f; cursor: pointer; text-shadow: 0 1px 2px rgba(255,255,255,0.25);
+    }
+    .color-triple { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: end; }
+    .color-chip-box { position: relative; }
+    .clear-x {
+      position: absolute; top: 0; right: 2px; font-size: 10px;
+      background: rgba(0,0,0,0.72); border: none; color: #fff;
+      padding: 1px 5px; border-radius: 6px; cursor: pointer;
+    }
+    .section-card {
+      margin-top: 12px; padding: 11px 12px; border-radius: 14px;
+      background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .section-card h3 {
+      margin: 0 0 6px; font-size: 11px; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--accent);
+    }
+
+    /* Strict AuraMusic Phone Frame */
+    .preview-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .size-info { font-size: 10.5px; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .phone-wrap { display: flex; justify-content: center; padding: 6px 0; }
+    .phone {
+      width: 393px; max-width: 100%; height: 700px;
+      border-radius: 44px; background: #000000;
+      border: 8px solid #1a1e28;
+      box-shadow: 0 30px 70px rgba(0,0,0,0.78);
+      position: relative; overflow: hidden;
+      transition: width 0.2s ease;
+    }
+    .phone.drag-over { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+    /* Mocked AuraMusic Home Screen Backdrop (blurred behind dialog) */
+    .mock-app-bg {
+      position: absolute; inset: 0; padding: 28px 18px 92px;
+      background:
+        radial-gradient(circle at 82% 14%, rgba(255,214,130,0.28), transparent 34%),
+        radial-gradient(circle at 30% 10%, rgba(56,110,165,0.30), transparent 42%),
+        linear-gradient(180deg, #0b1624 0%, #050608 42%, #000000 100%);
+      filter: blur(2.5px) brightness(0.45);
+      pointer-events: none;
+    }
+    .mock-status { display: flex; justify-content: space-between; font-size: 11px; color: #fff; opacity: .85; margin-bottom: 24px; font-weight: 600; }
+    .mock-time { font-size: 40px; font-weight: 800; color: #fff; letter-spacing: -0.03em; line-height: 1; }
+    .mock-date { font-size: 12px; color: rgba(255,255,255,0.75); margin-top: 4px; }
+    .mock-greet { font-size: 18px; font-weight: 700; color: #fff; margin: 22px 0 14px; }
+    .mock-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .mock-art { width: 42px; height: 42px; border-radius: 9px; background: linear-gradient(135deg, #2b4c7e, #182233); }
+    .mock-line { height: 9px; border-radius: 5px; background: rgba(255,255,255,0.72); width: 130px; margin-bottom: 5px; }
+    .mock-line.sm { height: 7px; width: 85px; background: rgba(255,255,255,0.35); }
+    .mock-nav {
+      position: absolute; left: 16px; right: 16px; bottom: 16px; height: 52px;
+      border-radius: 999px; background: rgba(24,26,32,0.88);
+      border: 1px solid rgba(255,255,255,0.14);
+      display: flex; align-items: center; justify-content: space-around;
+      font-size: 10px; color: rgba(255,255,255,0.68);
+    }
+
+    /* Overlay & Native AuraMusic Dialog Mirror (Theme.kt exact tokens) */
+    .dialog-overlay {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; z-index: 5;
+      background: rgba(0, 0, 0, 0.45);
+    }
+    .aura-dialog {
+      width: 100%; max-width: 344px;
+      border-radius: 24px;
+      border: 1px solid #2c2c2e;
+      background: #141416;
+      box-shadow: 0 20px 52px rgba(0,0,0,0.72);
+      position: relative; overflow: hidden;
+    }
+    .aura-dialog-bg-img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; pointer-events: none;
+    }
+    .aura-dialog-hero {
+      width: 100%; height: 152px; position: relative; overflow: hidden;
+      background: #1c1c1e;
+    }
+    .aura-dialog-hero img { width: 100%; height: 100%; object-fit: cover; }
+    .aura-dialog-scrim { position: absolute; inset: 0; pointer-events: none; }
+    .aura-dialog-content {
+      position: relative; z-index: 2;
+      padding: 24px 22px 22px;
+      display: flex; flex-direction: column;
+    }
+    .aura-dialog-content.align-center { align-items: center; text-align: center; }
+    .aura-dialog-content.align-left { align-items: flex-start; text-align: left; }
+    .aura-top-row {
+      width: 100%; display: flex; align-items: center; margin-bottom: 16px;
+    }
+    .aura-close-x {
+      width: 28px; height: 28px; border-radius: 999px;
+      background: #262629; color: #8e8e93;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 600; flex-shrink: 0;
+    }
+    .aura-badge {
+      display: inline-block; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.02em; padding: 4px 11px; border-radius: 999px;
+      border: 1px solid #2c2c2e;
+      background: #1c1c1e; color: #e5e5ea;
+    }
+    .aura-title { font-weight: 700; line-height: 1.24; margin: 0; width: 100%; color: #ffffff; }
+    .aura-subtitle { font-size: 13px; font-weight: 400; margin: 5px 0 0; width: 100%; color: #8e8e93; }
+    .aura-msg {
+      line-height: 1.48; margin: 14px 0 0; width: 100%; color: #e5e5ea;
+      max-height: 220px; overflow-y: auto;
+    }
+    .aura-sig { font-size: 13.5px; font-weight: 500; font-style: italic; margin: 16px 0 0; width: 100%; color: #e5e5ea; }
+    .aura-cta {
+      width: 100%; height: 46px; border: none; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 600; margin-top: 22px;
+      cursor: text; text-align: center;
+    }
+    .aura-secondary-cta {
+      width: 100%; height: 40px; border-radius: 12px;
+      background: #1c1c1e; color: #e5e5ea;
+      display: flex; align-items: center; justify-content: center;
+      margin-top: 10px; font-size: 13.5px; font-weight: 500;
+    }
+    /* Inline editable cues */
+    [contenteditable="true"] {
+      outline: none;
+      border-radius: 6px;
+      transition: box-shadow 0.12s ease;
+      cursor: text;
+    }
+    [contenteditable="true"]:hover {
+      box-shadow: 0 0 0 1px dashed rgba(92,225,230,0.55);
+    }
+    [contenteditable="true"]:focus {
+      box-shadow: 0 0 0 1.5px solid rgba(92,225,230,0.9);
+      background-clip: padding-box;
+    }
+
+    .grad-text {
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .prompt-box {
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(92,225,230,0.28);
+      border-radius: 13px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px; line-height: 1.55; color: #dbe7f5;
+      white-space: pre-wrap; max-height: 290px; overflow-y: auto;
+    }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.45; margin-top: 8px; }
+    code { background: rgba(255,255,255,0.08); padding: 2px 5px; border-radius: 5px; font-size: 10.5px; color: var(--accent); }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: #121722; border: 1px solid rgba(58,209,161,0.45);
+      color: var(--ok); padding: 10px 16px; border-radius: 12px;
+      font-size: 12.5px; font-weight: 600; opacity: 0; transition: 0.2s ease;
+      pointer-events: none; z-index: 60;
+    }
+    .toast.show { opacity: 1; }
+    .lock-screen {
+      position: fixed; inset: 0; z-index: 100;
+      background: #07090e;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .lock-screen.hidden { display: none; }
+    .lock-card {
+      width: 100%; max-width: 340px;
+      background: #141416; border: 1px solid #2c2c2e;
+      border-radius: 24px; padding: 26px 22px; text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+    }
+    .lock-card img { width: 42px; height: 42px; border-radius: 12px; margin-bottom: 12px; }
+    .lock-card h2 { margin: 0 0 6px; font-size: 18px; color: #fff; }
+    .lock-card p { margin: 0 0 16px; font-size: 12.5px; color: #8e8e93; }
+    .lock-card input {
+      text-align: center; font-size: 18px; letter-spacing: 0.25em; margin-bottom: 12px;
+    }
+    .lock-error { color: var(--danger); font-size: 12px; min-height: 16px; margin-bottom: 8px; }
+    .log-row {
+      padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.03); margin-bottom: 8px; font-size: 12px;
+    }
+    .log-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .log-tag {
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      background: rgba(255,255,255,0.1); color: #e5e5ea;
+    }
+    .log-tag.ok { background: rgba(58,209,161,0.16); color: var(--ok); }
+    .log-tag.fail { background: rgba(255,94,126,0.18); color: var(--danger); }
+    .log-tag.del { background: rgba(255,181,71,0.18); color: #ffd580; }
+    .dur-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .countdown-pill { font-size: 9.5px; color: #ffd580; font-weight: 700; display: block; margin-top: 2px; }
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.65);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+  </style>
+</head>
+<body>
+  <!-- Admin PIN Unlock Overlay -->
+  <div class="lock-screen" id="lockScreen">
+    <div class="lock-card">
+      <img src="/logo.png" alt="AuraMusic" />
+      <h2>AuraMusic Admin</h2>
+      <p>Enter your admin PIN to open Remote Card Studio.</p>
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter') unlockAdmin()" />
+      <div class="lock-error" id="pinError"></div>
+      <button class="primary" style="width:100%; padding:11px;" onclick="unlockAdmin()">Unlock Studio</button>
+    </div>
+  </div>
+
+  <!-- Publish Password Confirmation Modal -->
+  <div class="modal-bg" id="publishModal">
+    <div class="lock-card">
+      <h2>Confirm Publish</h2>
+      <p id="publishSummary">Enter your publish password to save live.</p>
+      <input id="publishPwInput" type="password" placeholder="Publish password" style="letter-spacing:normal; font-size:14px;" onkeydown="if(event.key==='Enter') confirmPublishModal()" />
+      <div class="lock-error" id="publishPwError"></div>
+      <div style="display:flex; gap:8px;">
+        <button style="flex:1;" onclick="closePublishModal()">Cancel</button>
+        <button class="primary" style="flex:1;" onclick="confirmPublishModal()">Confirm</button>
+      </div>
+    </div>
+  </div>
+  <header>
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>AuraMusic Remote Card Studio</h1>
+        <small>Strict 1:1 UI Preview · Inline Edit · Multi-Color Gradients · AI Prompt Generator</small>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span class="pill">LOCAL · MAX 2/DAY</span>
+      <button class="tiny" onclick="lockAdmin()" title="Lock Studio">Lock</button>
+      <button class="tiny" onclick="undo()" title="Undo">↩ Undo</button>
+      <button class="tiny" onclick="redo()" title="Redo">↪ Redo</button>
+      <button class="tiny" id="focusBtn" onclick="toggleFocus()">Preview Only</button>
+      <button class="tiny" onclick="exportJson()">Export</button>
+      <button class="tiny" onclick="document.getElementById('importFile').click()">Import</button>
+      <input id="importFile" type="file" accept="application/json" style="display:none" onchange="importJson(event)" />
+      <button onclick="addCard('greeting')">+ Card</button>
+      <button class="primary" onclick="saveConfig()">Save &amp; Publish</button>
+    </div>
+  </header>
+
+  <main class="layout" id="mainLayout">
+    <!-- Left Sidebar -->
+    <section class="panel">
+      <div class="tabs">
+        <button id="tabCards" class="tab active" onclick="setMode('cards')">Cards</button>
+        <button id="tabPrompt" class="tab" onclick="setMode('prompt')">Prompt</button>
+        <button id="tabControls" class="tab" onclick="setMode('controls')">Controls</button>
+        <button id="tabLogs" class="tab" onclick="setMode('logs')">Logs</button>
+      </div>
+      <h2>Announcements</h2>
+      <div id="cardList"></div>
+      <h2 style="margin-top:14px;">Quick Presets</h2>
+      <div class="preset-row">
+        <button class="tiny" onclick="addPreset('newyear')">New Year</button>
+        <button class="tiny" onclick="addPreset('sankranthi')">Sankranthi</button>
+        <button class="tiny" onclick="addPreset('notice')">Notice</button>
+        <button class="tiny" onclick="addPreset('maintenance')">Maintenance</button>
+      </div>
+      <p class="hint">
+        Phone API:<br /><code id="apiUrlHint">/api/announcements</code>
+      </p>
+    </section>
+
+    <!-- Center Editor / Prompt / Controls -->
+    <section class="panel" id="editorPanel"></section>
+
+    <!-- Right Strict 1:1 Phone Preview -->
+    <section class="panel">
+      <div class="preview-toolbar">
+        <h2 style="margin:0;">Live App Preview</h2>
+        <div style="display:flex; gap:4px;">
+          <button class="tiny" id="w360" onclick="setPhoneWidth(360)">360</button>
+          <button class="tiny active" id="w393" onclick="setPhoneWidth(393)">393</button>
+          <button class="tiny" id="w412" onclick="setPhoneWidth(412)">412</button>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span class="hint" style="margin:0;">Click any text to edit · Drop image on card</span>
+        <span class="size-info" id="autoSizeInfo"></span>
+      </div>
+      <div class="phone-wrap">
+        <div class="phone" id="phoneFrame"
+             ondragover="handleDragOver(event)"
+             ondragleave="handleDragLeave()"
+             ondrop="handleDrop(event)">
+          <div class="mock-app-bg">
+            <div class="mock-status"><span>12:04</span><span>5G · 100%</span></div>
+            <div class="mock-time">12:04</div>
+            <div class="mock-date">Wednesday, Dec 23 · 28°C</div>
+            <div class="mock-greet">Good afternoon, likki's</div>
+            <div class="mock-row"><div class="mock-art"></div><div><div class="mock-line"></div><div class="mock-line sm"></div></div></div>
+            <div class="mock-row"><div class="mock-art"></div><div><div class="mock-line"></div><div class="mock-line sm"></div></div></div>
+            <div class="mock-row"><div class="mock-art"></div><div><div class="mock-line"></div><div class="mock-line sm"></div></div></div>
+            <div class="mock-nav"><span>Home</span><span>Explore</span><span>Library</span><span>Search</span></div>
+          </div>
+          <div class="dialog-overlay" id="phonePreview"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">Saved!</div>
+
+  <script>
+    let config = { controls: {}, cards: [] };
+    let loadedUpdatedAt = '';
+    let selectedIndex = 0;
+    let mode = 'cards';
+    let promptKind = 'greeting_bg';
+    let focusPreview = false;
+    let historyStack = [];
+    let redoStack = [];
+    let adminPin = sessionStorage.getItem('aura_admin_pin') || '';
+    let adminLogs = [];
+    let pendingPublishAction = null;
+
+    const FONT_CSS = {
+      clean: 'Inter, system-ui, -apple-system, sans-serif',
+      display: '"Arial Narrow", "Roboto Condensed", Inter, system-ui, sans-serif',
+      serif: 'Georgia, "Times New Roman", serif',
+      script: '"Brush Script MT", "Segoe Script", "Apple Chancery", Georgia, cursive',
+      mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    };
+
+    const COLOR_COMBOS = [
+      { name: 'Aura Native', accent: '#FFFFFF', secondary: '#FFFFFF', t1: '#FFFFFF', t2: '', t3: '', s1: '#E5E5EA', s2: '', s3: '' },
+      { name: 'Nothing Red', accent: '#D71921', secondary: '#D71921', t1: '#FFFFFF', t2: '', t3: '', s1: '#FF453A', s2: '', s3: '' },
+      { name: 'Apple Red', accent: '#FA2D48', secondary: '#FA2D48', t1: '#FFFFFF', t2: '', t3: '', s1: '#FA2D48', s2: '', s3: '' },
+      { name: 'Sankranthi', accent: '#FFB547', secondary: '#FF7A59', t1: '#FFE08A', t2: '#FFB547', t3: '#FF5E7E', s1: '#FFD166', s2: '#FF7A59', s3: '' },
+      { name: 'Aurora', accent: '#5CE1E6', secondary: '#9B6BFF', t1: '#F5F7FB', t2: '#5CE1E6', t3: '#9B6BFF', s1: '#5CE1E6', s2: '#C084FC', s3: '' },
+      { name: 'Silver Frost', accent: '#E5E5EA', secondary: '#8E8E93', t1: '#FFFFFF', t2: '#C7C7CC', t3: '#8E8E93', s1: '#E5E5EA', s2: '#8E8E93', s3: '' },
+    ];
+
+    document.getElementById('apiUrlHint').textContent = `${location.origin}/api/announcements`;
+
+    function snapshot() {
+      historyStack.push(JSON.stringify(config));
+      if (historyStack.length > 35) historyStack.shift();
+      redoStack = [];
+    }
+
+    function undo() {
+      if (!historyStack.length) return;
+      redoStack.push(JSON.stringify(config));
+      config = JSON.parse(historyStack.pop());
+      selectedIndex = Math.min(selectedIndex, Math.max(0, config.cards.length - 1));
+      render();
+      showToast('Undone');
+    }
+
+    function redo() {
+      if (!redoStack.length) return;
+      historyStack.push(JSON.stringify(config));
+      config = JSON.parse(redoStack.pop());
+      selectedIndex = Math.min(selectedIndex, Math.max(0, config.cards.length - 1));
+      render();
+      showToast('Redone');
+    }
+
+    function toggleFocus() {
+      focusPreview = !focusPreview;
+      document.getElementById('mainLayout').classList.toggle('focus-preview', focusPreview);
+      document.getElementById('focusBtn').classList.toggle('active', focusPreview);
+    }
+
+    function setPhoneWidth(w) {
+      document.getElementById('phoneFrame').style.width = w + 'px';
+      [360, 393, 412].forEach((n) => document.getElementById('w' + n).classList.toggle('active', n === w));
+    }
+
+    // Shared exact auto-sizing math (matches Android RemoteAnnouncementParser)
+    function computeAutoTitleSize(text, enabled = true) {
+      if (!enabled) return 22;
+      const len = (text || '').trim().length;
+      if (len <= 22) return 24;
+      if (len <= 40) return 20;
+      if (len <= 65) return 18;
+      return 16;
+    }
+
+    function computeAutoMessageSize(text, enabled = true) {
+      if (!enabled) return 14;
+      const len = (text || '').trim().length;
+      if (len <= 90) return 15;
+      if (len <= 180) return 14;
+      if (len <= 300) return 13;
+      return 12.5;
+    }
+
+    function computeAutoCtaSize(text) {
+      const len = (text || '').trim().length;
+      return len > 18 ? 12.5 : 14;
+    }
+
+    function letterSpacingPx(mode) {
+      if (mode === 'tight') return '-0.025em';
+      if (mode === 'wide') return '0.06em';
+      return '0em';
+    }
+
+    function autoContrastText(hex) {
+      const clean = (hex || '').replace('#', '');
+      if (clean.length !== 6) return '#06090F';
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return lum > 0.52 ? '#06090F' : '#FFFFFF';
+    }
+
+    function gradientColors(c1, c2, c3, fallback) {
+      return [c1, c2, c3].map((x) => (x || '').trim()).filter(Boolean).length
+        ? [c1, c2, c3].map((x) => (x || '').trim()).filter(Boolean)
+        : [fallback];
+    }
+
+    function textStyleAttr(c1, c2, c3, fallback) {
+      const cols = gradientColors(c1, c2, c3, fallback);
+      if (cols.length === 1) return `color:${cols[0]};`;
+      return `background:linear-gradient(95deg, ${cols.join(', ')}); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;`;
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/announcements');
+      config = await res.json();
+      loadedUpdatedAt = config.updatedAt || '';
+      if (!config.controls) config.controls = {};
+      if (!config.controls.maintenanceBanner) config.controls.maintenanceBanner = { enabled: false, message: '', tone: 'info' };
+      if (!config.controls.featureFlags) config.controls.featureFlags = {};
+      if (!Array.isArray(config.cards)) config.cards = [];
+      render();
+    }
+
+    function setMode(m) {
+      mode = m;
+      ['cards', 'prompt', 'controls', 'logs'].forEach((k) => {
+        document.getElementById('tab' + k[0].toUpperCase() + k.slice(1)).classList.toggle('active', k === m);
+      });
+      if (m === 'logs') loadLogs();
+      render();
+    }
+
+    async function unlockAdmin() {
+      const pin = document.getElementById('pinInput').value.trim();
+      const errEl = document.getElementById('pinError');
+      errEl.textContent = '';
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      if (!res.ok) {
+        errEl.textContent = 'Invalid PIN. Try again.';
+        return;
+      }
+      adminPin = pin;
+      sessionStorage.setItem('aura_admin_pin', pin);
+      document.getElementById('lockScreen').classList.add('hidden');
+      document.getElementById('pinInput').value = '';
+      await loadConfig();
+    }
+
+    function lockAdmin() {
+      adminPin = '';
+      sessionStorage.removeItem('aura_admin_pin');
+      document.getElementById('lockScreen').classList.remove('hidden');
+    }
+
+    async function loadLogs() {
+      if (!adminPin) return;
+      const res = await fetch('/api/admin/logs', { headers: { 'x-admin-pin': adminPin } });
+      if (!res.ok) return;
+      const data = await res.json();
+      adminLogs = Array.isArray(data.logs) ? data.logs : [];
+      if (mode === 'logs') renderEditor();
+    }
+
+    function requestPassword(summary, onConfirm) {
+      pendingPublishAction = onConfirm;
+      document.getElementById('publishSummary').textContent = summary;
+      document.getElementById('publishPwInput').value = '';
+      document.getElementById('publishPwError').textContent = '';
+      document.getElementById('publishModal').classList.add('open');
+      setTimeout(() => document.getElementById('publishPwInput').focus(), 60);
+    }
+
+    function closePublishModal() {
+      document.getElementById('publishModal').classList.remove('open');
+      pendingPublishAction = null;
+    }
+
+    async function confirmPublishModal() {
+      const pw = document.getElementById('publishPwInput').value.trim();
+      if (!pw) {
+        document.getElementById('publishPwError').textContent = 'Password required.';
+        return;
+      }
+      const action = pendingPublishAction;
+      if (!action) return;
+      const ok = await action(pw);
+      if (ok) closePublishModal();
+    }
+
+    function formatCountdown(endAt) {
+      if (!endAt) return '';
+      const ms = Date.parse(endAt) - Date.now();
+      if (Number.isNaN(ms)) return '';
+      if (ms <= 0) return 'Expired';
+      const mins = Math.ceil(ms / 60000);
+      if (mins < 60) return `Ends in ${mins}m`;
+      const hrs = Math.floor(mins / 60);
+      const remM = mins % 60;
+      if (hrs < 24) return `Ends in ${hrs}h ${remM}m`;
+      const days = Math.floor(hrs / 24);
+      const remH = hrs % 24;
+      return `Ends in ${days}d ${remH}h`;
+    }
+
+    function toLocalDatetimeInput(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function setQuickExpiry(minutesFromNow) {
+      const c = config.cards[selectedIndex];
+      if (!c) return;
+      snapshot();
+      const end = new Date(Date.now() + minutesFromNow * 60000);
+      c.endAt = end.toISOString();
+      c.autoDeleteOnExpire = true;
+      render();
+      showToast(`Auto-deletes in ${formatCountdown(c.endAt).replace('Ends in ', '')}`);
+    }
+
+    function clearLogsWithPassword() {
+      requestPassword('Clear all admin activity logs? Enter publish password.', async (pw) => {
+        const res = await fetch('/api/admin/logs/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-publish-password': pw },
+          body: JSON.stringify({}),
+        });
+        if (!res.ok) {
+          document.getElementById('publishPwError').textContent = 'Wrong publish password.';
+          return false;
+        }
+        const data = await res.json();
+        adminLogs = data.logs || [];
+        renderEditor();
+        showToast('Logs cleared');
+        return true;
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    async function saveConfig(overrideSummary) {
+      // Stale-tab overwrite protection
+      try {
+        const check = await fetch('/api/announcements', { cache: 'no-store' });
+        if (check.ok) {
+          const latest = await check.json();
+          if (loadedUpdatedAt && latest.updatedAt && latest.updatedAt !== loadedUpdatedAt) {
+            const proceed = confirm(
+              'Another tab or script updated announcements.json since you opened this page.\n\n' +
+              'Click OK to overwrite with your current changes, or Cancel to reload the latest version.'
+            );
+            if (!proceed) {
+              await loadConfig();
+              showToast('Reloaded latest server config');
+              return;
+            }
+          }
+        }
+      } catch (_) {}
+
+      const activeCount = config.cards.filter((c) => c.enabled).length;
+      const summary = overrideSummary || `Publish ${activeCount} active card(s) live? Enter publish password to confirm.`;
+
+      requestPassword(summary, async (pw) => {
+        const res = await fetch('/api/announcements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-publish-password': pw },
+          body: JSON.stringify({ config }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          document.getElementById('publishPwError').textContent = err.error || 'Publish rejected';
+          return false;
+        }
+        const saved = await res.json().catch(() => ({}));
+        if (saved?.config) {
+          config = saved.config;
+          loadedUpdatedAt = saved.config.updatedAt || '';
+        }
+        render();
+        showToast('Published live!');
+        return true;
+      });
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'announcements.json';
+      a.click();
+    }
+
+    function importJson(ev) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed.cards)) throw new Error('Missing cards[]');
+          snapshot();
+          config = parsed;
+          selectedIndex = 0;
+          render();
+          showToast('Imported JSON');
+        } catch (err) {
+          showToast('Invalid JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      ev.target.value = '';
+    }
+
+    function addCard(type = 'greeting') {
+      snapshot();
+      const id = `card_${Date.now().toString(36)}`;
+      config.cards.unshift({
+        id, enabled: true, type,
+        layout: type === 'notice' ? 'compact_notice' : 'glass_center',
+        textAlign: type === 'notice' ? 'left' : 'center',
+        fontStyle: type === 'greeting' ? 'display' : 'clean',
+        signatureFontStyle: 'script',
+        letterSpacing: type === 'greeting' ? 'tight' : 'normal',
+        autoSizeText: true, priority: 100, startAt: '', endAt: '',
+        badge: type === 'greeting' ? 'Warm Wishes' : 'AuraMusic Notice',
+        title: type === 'greeting' ? 'Hello AuraMusic Family' : 'Important Update',
+        subtitle: 'From Likhith',
+        message: 'Click directly on any text in the preview to edit it inline.',
+        signature: type === 'greeting' ? 'With love, Likhith' : 'Team AuraMusic',
+        accentColor: '#5CE1E6', secondaryColor: '#9B6BFF',
+        titleColor: '#F5F7FB', titleColor2: '#5CE1E6', titleColor3: '#9B6BFF',
+        subtitleColor: '#B0B7C6', messageColor: '#DCE1EC',
+        signatureColor: '#5CE1E6', signatureColor2: '#C084FC', signatureColor3: '',
+        ctaTextColor: '#06090F', imageUrl: '', imageOpacity: 0.48, scrimOpacity: 0.72, imageBlur: 0,
+        ctaLabel: 'Got it', ctaUrl: '', secondaryCtaLabel: '',
+        dismissible: true, showOnce: true, targetMinVersion: '', targetMaxVersion: '',
+        moodPrompt: 'soft dark obsidian ambient glow with abstract sound wave ribbons',
+      });
+      selectedIndex = 0; mode = 'cards'; render();
+    }
+
+    function duplicateCurrent() {
+      const c = config.cards[selectedIndex];
+      if (!c) return;
+      snapshot();
+      const copy = JSON.parse(JSON.stringify(c));
+      copy.id = `${c.id}_copy`;
+      copy.title = `${c.title} (Copy)`;
+      config.cards.splice(selectedIndex + 1, 0, copy);
+      selectedIndex += 1;
+      render();
+      showToast('Duplicated card');
+    }
+
+    function addPreset(kind) {
+      snapshot();
+      if (kind === 'newyear') {
+        config.cards.unshift({
+          id: `new_year_2027_${Date.now().toString(36).slice(-3)}`,
+          enabled: true, type: 'greeting', layout: 'glass_center', textAlign: 'center',
+          fontStyle: 'display', signatureFontStyle: 'script', letterSpacing: 'tight', autoSizeText: true,
+          priority: 100, startAt: '', endAt: '', badge: 'Happy New Year 2027',
+          title: "Here's to Another Year of Music", subtitle: 'From the AuraMusic Family',
+          message: 'Thank you for listening with us, sharing your playlists, and being part of this journey. Wishing you joy, peace, and unforgettable melodies throughout 2027.',
+          signature: 'With love, Likhith',
+          accentColor: '#5CE1E6', secondaryColor: '#9B6BFF',
+          titleColor: '#F5F7FB', titleColor2: '#5CE1E6', titleColor3: '#9B6BFF',
+          subtitleColor: '#B0B7C6', messageColor: '#DCE1EC',
+          signatureColor: '#5CE1E6', signatureColor2: '#C084FC', signatureColor3: '',
+          ctaTextColor: '#06090F', imageUrl: '', imageOpacity: 0.48, scrimOpacity: 0.72, imageBlur: 0,
+          ctaLabel: 'Start Listening', ctaUrl: '', secondaryCtaLabel: '',
+          dismissible: true, showOnce: true, targetMinVersion: '', targetMaxVersion: '',
+          moodPrompt: 'midnight fireworks over snowy mountains with soft cyan and violet aurora glow',
+        });
+      } else if (kind === 'sankranthi') {
+        config.cards.unshift({
+          id: `sankranthi_${Date.now().toString(36).slice(-3)}`,
+          enabled: true, type: 'greeting', layout: 'festive_poster', textAlign: 'center',
+          fontStyle: 'serif', signatureFontStyle: 'script', letterSpacing: 'normal', autoSizeText: true,
+          priority: 95, startAt: '', endAt: '', badge: 'Happy Sankranthi',
+          title: 'Festival Wishes from AuraMusic', subtitle: 'Celebrations, Music & Joy',
+          message: 'Wishing you and your family a bright, warm, and joyful Sankranthi filled with good health, harvest blessings, and your favorite songs.',
+          signature: 'With love, Likhith',
+          accentColor: '#FFB547', secondaryColor: '#FF5E7E',
+          titleColor: '#FFE08A', titleColor2: '#FFB547', titleColor3: '#FF5E7E',
+          subtitleColor: '#E5C9A8', messageColor: '#F2E9DE',
+          signatureColor: '#FFD166', signatureColor2: '#FF7A59', signatureColor3: '',
+          ctaTextColor: '#06090F', imageUrl: '', imageOpacity: 0.58, scrimOpacity: 0.68, imageBlur: 0,
+          ctaLabel: 'Celebrate', ctaUrl: '', secondaryCtaLabel: '',
+          dismissible: true, showOnce: true, targetMinVersion: '', targetMaxVersion: '',
+          moodPrompt: 'warm golden sunrise village silhouettes, colorful kites in deep twilight sky, sugarcane and subtle rangoli glow',
+        });
+      } else if (kind === 'notice') {
+        config.cards.unshift({
+          id: `notice_${Date.now().toString(36).slice(-3)}`,
+          enabled: true, type: 'notice', layout: 'compact_notice', textAlign: 'left',
+          fontStyle: 'clean', signatureFontStyle: 'clean', letterSpacing: 'normal', autoSizeText: true,
+          priority: 85, startAt: '', endAt: '', badge: 'Announcement',
+          title: 'New AuraMusic Update', subtitle: 'Always free. Zero ads.',
+          message: 'We pushed a fresh update with bug fixes and playback improvements. Grab the latest APK anytime from our website.',
+          signature: 'Team AuraMusic',
+          accentColor: '#6C8CFF', secondaryColor: '#3AD1C5',
+          titleColor: '#F5F7FB', titleColor2: '', titleColor3: '',
+          subtitleColor: '#9BA5B8', messageColor: '#D4DBE8',
+          signatureColor: '#7B9CFF', signatureColor2: '', signatureColor3: '',
+          ctaTextColor: '#06090F', imageUrl: '', imageOpacity: 0.35, scrimOpacity: 0.8, imageBlur: 2,
+          ctaLabel: 'Open Website', ctaUrl: 'https://auramusic-web-psi.vercel.app/', secondaryCtaLabel: 'Later',
+          dismissible: true, showOnce: true, targetMinVersion: '', targetMaxVersion: '',
+          moodPrompt: 'minimal obsidian dark glass abstract sound wave ribbons in royal blue and teal',
+        });
+      } else {
+        config.cards.unshift({
+          id: `maint_${Date.now().toString(36).slice(-3)}`,
+          enabled: true, type: 'maintenance', layout: 'compact_notice', textAlign: 'left',
+          fontStyle: 'mono', signatureFontStyle: 'clean', letterSpacing: 'normal', autoSizeText: true,
+          priority: 120, startAt: '', endAt: '', badge: 'Maintenance',
+          title: 'Temporary Server Upgrade', subtitle: 'Offline songs still work',
+          message: 'Some online features may be slow for the next 30 minutes while we upgrade the backend. Downloaded music continues to play normally.',
+          signature: 'Team AuraMusic',
+          accentColor: '#FFB547', secondaryColor: '#FF5E7E',
+          titleColor: '#FFE08A', titleColor2: '#FFB547', titleColor3: '',
+          subtitleColor: '#D9C2A3', messageColor: '#EDE7DE',
+          signatureColor: '#FFB547', signatureColor2: '', signatureColor3: '',
+          ctaTextColor: '#06090F', imageUrl: '', imageOpacity: 0.3, scrimOpacity: 0.82, imageBlur: 2,
+          ctaLabel: 'Okay', ctaUrl: '', secondaryCtaLabel: '',
+          dismissible: true, showOnce: false, targetMinVersion: '', targetMaxVersion: '',
+          moodPrompt: 'minimal dark obsidian glass subtle amber light streaks',
+        });
+      }
+      selectedIndex = 0; mode = 'cards'; render();
+    }
+
+    function applyColorCombo(idx) {
+      const c = config.cards[selectedIndex];
+      if (!c) return;
+      snapshot();
+      const combo = COLOR_COMBOS[idx];
+      c.accentColor = combo.accent;
+      c.secondaryColor = combo.secondary;
+      c.titleColor = combo.t1;
+      c.titleColor2 = combo.t2;
+      c.titleColor3 = combo.t3;
+      c.signatureColor = combo.s1;
+      c.signatureColor2 = combo.s2;
+      c.signatureColor3 = combo.s3;
+      c.ctaTextColor = autoContrastText(combo.accent);
+      render();
+    }
+
+    function deleteCurrent() {
+      if (!config.cards.length) return;
+      snapshot();
+      config.cards.splice(selectedIndex, 1);
+      selectedIndex = Math.max(0, selectedIndex - 1);
+      render();
+    }
+
+    function updateField(key, value, rerenderEditor = false) {
+      const c = config.cards[selectedIndex];
+      if (!c) return;
+      c[key] = value;
+      renderPreview();
+      if (['enabled', 'title', 'type', 'id'].includes(key)) renderList();
+      if (rerenderEditor) renderEditor();
+      // Sync character counters without stealing focus
+      const counter = document.getElementById('cnt_' + key);
+      if (counter) counter.textContent = `${String(value || '').length} chars`;
+    }
+
+    function bindInline(el, key) {
+      const c = config.cards[selectedIndex];
+      if (!c) return;
+      const val = el.innerText.replace(/\n+/g, key === 'message' ? '\n' : ' ').trim();
+      c[key] = val;
+      // Sync matching form input if visible
+      const input = document.getElementById('fld_' + key);
+      if (input && input.value !== val) input.value = val;
+      const counter = document.getElementById('cnt_' + key);
+      if (counter) counter.textContent = `${val.length} chars`;
+      if (key === 'title') renderList();
+      updateSizeReadout();
+    }
+
+    function updateSizeReadout() {
+      const c = config.cards[selectedIndex];
+      const info = document.getElementById('autoSizeInfo');
+      if (!c || !info) return;
+      const t = computeAutoTitleSize(c.title, c.autoSizeText !== false);
+      const m = computeAutoMessageSize(c.message, c.autoSizeText !== false);
+      info.textContent = `Title ${t}sp · Msg ${m}sp`;
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      document.getElementById('phoneFrame').classList.add('drag-over');
+    }
+    function handleDragLeave() {
+      document.getElementById('phoneFrame').classList.remove('drag-over');
+    }
+    function handleDrop(e) {
+      e.preventDefault();
+      handleDragLeave();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      uploadImageFile(file);
+    }
+
+    function uploadImageFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showToast('Please drop a PNG, JPG, or WebP image');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const res = await fetch('/api/cards/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': adminPin },
+          body: JSON.stringify({ filename: file.name, dataUrl: reader.result }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('Upload error: ' + (data.error || res.status));
+          return;
+        }
+        snapshot();
+        updateField('imageUrl', data.url, true);
+        showToast('Image uploaded & applied!');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function buildHardenedPrompt() {
+      const c = config.cards[selectedIndex] || {};
+      const mood = (c.moodPrompt || c.title || 'festive midnight celebration').trim();
+      const a1 = c.accentColor || '#5CE1E6';
+      const a2 = c.secondaryColor || '#9B6BFF';
+      const layout = c.layout || 'glass_center';
+
+      if (promptKind === 'icon') {
+        return [
+          `Create a 1:1 square app icon background for AuraMusic.`,
+          `Theme: ${mood}.`,
+          `Style: premium dark obsidian glass (#07090E to #0F1422), sleek glowing neon gradient ring (${a1} to ${a2}), centered modern triple-ribbon sound wave motif seamlessly blending with the theme.`,
+          `Framing: centered circular emblem inside the safe zone (80% of canvas), deep black outer corners, crisp anti-aliased edges, studio-grade lighting.`,
+          `HARD RULES: NO text, NO letters, NO words, NO watermarks, NO phone mockups, NO flat clipart, NO cluttered tiny details.`
+        ].join('\n\n');
+      }
+
+      if (promptKind === 'notice_bg') {
+        return [
+          `Create a 3:4 vertical minimalist dark-glass background artwork for an AuraMusic in-app notice card.`,
+          `Mood: ${mood}.`,
+          `Palette: deep obsidian base (#07090E – #10131C) with subtle luminous accents in ${a1} and ${a2}.`,
+          `Composition: ultra-clean abstract translucent glass waves and soft atmospheric depth, keeping the center 65% calm, low-contrast, and dark so crisp white UI text sits cleanly on top.`,
+          `HARD RULES: NO text, NO letters, NO numbers, NO UI buttons, NO icons, NO logos, NO faces, NO watermarks, NO harsh bright patches in the center.`
+        ].join('\n\n');
+      }
+
+      const ratio = layout === 'hero_top' ? '16:9 wide banner' : layout === 'festive_poster' ? '9:16 vertical poster' : '3:4 vertical modal card';
+      const safeZone = layout === 'hero_top'
+        ? 'Focus detailed artwork cleanly in the middle horizontal band with dark obsidian fades along the bottom edge.'
+        : layout === 'festive_poster'
+        ? 'Place atmospheric focal elements in the upper 38% and soft dark obsidian gradient across the lower 62% so greeting text, signature, and button read effortlessly.'
+        : 'Place decorative glowing motifs softly along the top and bottom edges while keeping the center 60% darker, calm, and low-contrast behind frosted glass typography.';
+
+      return [
+        `Create a ${ratio} luxury dark-mode greeting card background artwork for the AuraMusic mobile app.`,
+        `Subject & Mood: ${mood}.`,
+        `Color Palette: obsidian dark night base (#07090E to #10131C) harmonized with luminous ${a1} and ${a2} accent lighting (matching frosted glass UI).`,
+        `Safe-Zone Composition: ${safeZone}`,
+        `Visual Quality: cinematic depth, subtle bokeh particles, soft glass refraction, ultra-crisp 4K digital illustration, zero visual noise.`,
+        `HARD NEGATIVE RULES: STRICTLY NO text, NO letters, NO numbers, NO typography, NO "Happy New Year" / greeting words, NO logos, NO watermarks, NO UI buttons, NO borders, NO human faces or hands. The app will overlay real crisp text on top.`
+      ].join('\n\n');
+    }
+
+    function copyPrompt() {
+      const txt = buildHardenedPrompt();
+      navigator.clipboard.writeText(txt).then(() => showToast('Hardened AI prompt copied!'));
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function getActiveWinnerIndex() {
+      let bestIdx = -1;
+      let bestPrio = -Infinity;
+      const now = Date.now();
+      config.cards.forEach((c, i) => {
+        if (!c.enabled) return;
+        const start = c.startAt ? Date.parse(c.startAt) : NaN;
+        if (!Number.isNaN(start) && now < start) return;
+        const end = c.endAt ? Date.parse(c.endAt) : NaN;
+        if (!Number.isNaN(end) && now > end) return;
+        const p = Number(c.priority || 0);
+        if (p > bestPrio) { bestPrio = p; bestIdx = i; }
+      });
+      return bestIdx;
+    }
+
+    function toggleCardEnabled(i, ev) {
+      ev.stopPropagation();
+      snapshot();
+      config.cards[i].enabled = !config.cards[i].enabled;
+      render();
+    }
+
+    function makeActiveOnly() {
+      const c = config.cards[selectedIndex];
+      if (!c) return;
+      snapshot();
+      config.cards.forEach((x, i) => { x.enabled = (i === selectedIndex); });
+      saveConfig();
+      render();
+      showToast(`"${c.title || c.id}" is now the ONLY live card!`);
+    }
+
+    function renderList() {
+      const el = document.getElementById('cardList');
+      if (!config.cards.length) {
+        el.innerHTML = '<p class="hint">No cards yet. Click + Card or a preset.</p>';
+        return;
+      }
+      const winnerIdx = getActiveWinnerIndex();
+      el.innerHTML = config.cards.map((c, i) => {
+        const cd = formatCountdown(c.endAt);
+        return `
+        <div class="card-item ${i === selectedIndex ? 'active' : ''}" onclick="selectedIndex=${i}; render();">
+          <div class="meta">
+            <div class="name">${escapeHtml(c.title || c.id)}${i === winnerIdx ? '<span class="live-pill">LIVE</span>' : ''}</div>
+            <div class="sub">P${Number(c.priority || 0)} · ${escapeHtml(c.layout || c.type)} · ${escapeHtml(c.id)}</div>
+            ${cd ? `<span class="countdown-pill">${escapeHtml(cd)}${c.autoDeleteOnExpire !== false ? ' · auto-del' : ''}</span>` : ''}
+          </div>
+          <button class="badge-dot ${c.enabled ? 'on' : ''}" title="${c.enabled ? 'Click to disable' : 'Click to enable'}" onclick="toggleCardEnabled(${i}, event)"></button>
+        </div>
+      `;
+      }).join('');
+    }
+
+    function renderEditor() {
+      const el = document.getElementById('editorPanel');
+      if (mode === 'logs') {
+        el.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h2 style="margin:0;">Admin Activity Logs</h2>
+            <div style="display:flex; gap:6px;">
+              <button class="tiny" onclick="loadLogs()">Refresh</button>
+              <button class="tiny danger" onclick="clearLogsWithPassword()">Clear</button>
+            </div>
+          </div>
+          <p class="hint" style="margin-top:0;">Tracks logins, failed attempts, publishes, image uploads, and auto-deleted expired cards.</p>
+          ${adminLogs.length ? adminLogs.map((l) => {
+            const cls = l.event.includes('OK') || l.event.includes('UPLOAD') ? 'ok' : l.event.includes('FAIL') ? 'fail' : 'del';
+            const time = new Date(l.at).toLocaleString();
+            return `<div class="log-row">
+              <div class="log-top">
+                <span class="log-tag ${cls}">${escapeHtml(l.event)}</span>
+                <span class="counter">${escapeHtml(time)}${l.ip ? ' · ' + escapeHtml(l.ip) : ''}</span>
+              </div>
+              <div style="color:#e5e5ea;">${escapeHtml(l.details)}</div>
+            </div>`;
+          }).join('') : '<p class="hint">No activity logged yet.</p>'}
+        `;
+        return;
+      }
+
+      if (mode === 'controls') {
+        const ctrl = config.controls;
+        const mb = ctrl.maintenanceBanner || { enabled: false, message: '', tone: 'info' };
+        const ff = ctrl.featureFlags || {};
+        el.innerHTML = `
+          <h2>Global Admin Controls</h2>
+          <div class="grid-2">
+            <div><label>Latest Version</label><input type="text" value="${escapeHtml(ctrl.latestVersion || '')}" oninput="config.controls.latestVersion=this.value" /></div>
+            <div><label>Min Supported Version</label><input type="text" value="${escapeHtml(ctrl.minSupportedVersion || '')}" oninput="config.controls.minSupportedVersion=this.value" /></div>
+          </div>
+          <label>Force Update Message</label>
+          <textarea oninput="config.controls.forceUpdateMessage=this.value">${escapeHtml(ctrl.forceUpdateMessage || '')}</textarea>
+          <div class="check-row"><span>Show Maintenance Banner</span><input type="checkbox" ${mb.enabled ? 'checked' : ''} onchange="config.controls.maintenanceBanner.enabled=this.checked" /></div>
+          <label>Maintenance Banner Text</label>
+          <input type="text" value="${escapeHtml(mb.message || '')}" oninput="config.controls.maintenanceBanner.message=this.value" />
+          <h2 style="margin-top:16px;">Feature Flags</h2>
+          <div class="check-row"><span>Auto Seasonal Cards</span><input type="checkbox" ${ff.autoSeasonalCardsEnabled !== false ? 'checked' : ''} onchange="config.controls.featureFlags.autoSeasonalCardsEnabled=this.checked" /></div>
+          <div class="check-row"><span>Listen Together</span><input type="checkbox" ${ff.listenTogetherEnabled !== false ? 'checked' : ''} onchange="config.controls.featureFlags.listenTogetherEnabled=this.checked" /></div>
+          <div class="check-row"><span>Lyrics Translation</span><input type="checkbox" ${ff.lyricsTranslationEnabled !== false ? 'checked' : ''} onchange="config.controls.featureFlags.lyricsTranslationEnabled=this.checked" /></div>
+        `;
+        return;
+      }
+
+      if (mode === 'prompt') {
+        const c = config.cards[selectedIndex];
+        el.innerHTML = `
+          <h2>Hardened AI Artwork Prompt Generator</h2>
+          <p class="hint" style="margin-top:0;">Automatically locks in your card's exact layout ratio, dark obsidian base, safe-zone framing, accent colors, and strict no-text rules.</p>
+          <div class="tabs">
+            <button class="tab ${promptKind === 'greeting_bg' ? 'active' : ''}" onclick="promptKind='greeting_bg'; renderEditor();">Greeting Card BG</button>
+            <button class="tab ${promptKind === 'notice_bg' ? 'active' : ''}" onclick="promptKind='notice_bg'; renderEditor();">Notice Banner</button>
+            <button class="tab ${promptKind === 'icon' ? 'active' : ''}" onclick="promptKind='icon'; renderEditor();">Round Icon</button>
+          </div>
+          <label>Mood / Scene Keywords</label>
+          <input type="text" placeholder="e.g. midnight fireworks, sankranthi kites sunrise..." value="${escapeHtml(c?.moodPrompt || '')}" oninput="updateField('moodPrompt', this.value); document.getElementById('promptOut').textContent=buildHardenedPrompt();" />
+          <label>Generated Prompt (Copy &amp; Paste into Any Image AI)</label>
+          <div class="prompt-box" id="promptOut">${escapeHtml(buildHardenedPrompt())}</div>
+          <div style="display:flex; gap:8px; margin-top:12px;">
+            <button class="primary" onclick="copyPrompt()">Copy Hardened Prompt</button>
+            <button onclick="document.getElementById('cardImgInput').click()">Upload Generated Image</button>
+          </div>
+          <p class="hint">After generating, just <strong>drag &amp; drop</strong> the image straight onto the phone preview on the right.</p>
+        `;
+        return;
+      }
+
+      const c = config.cards[selectedIndex];
+      if (!c) {
+        el.innerHTML = '<p class="hint">Select or create a card.</p>';
+        return;
+      }
+      const winnerIdx = getActiveWinnerIndex();
+      const overrideBanner = (winnerIdx !== -1 && winnerIdx !== selectedIndex)
+        ? `<div class="override-warn">
+             <span><strong>"${escapeHtml(config.cards[winnerIdx].title || config.cards[winnerIdx].id)}"</strong> (priority ${Number(config.cards[winnerIdx].priority || 0)}) will show on phones instead of this card.</span>
+             <button class="tiny primary" onclick="makeActiveOnly()">Show This One</button>
+           </div>`
+        : '';
+
+      el.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <h2 style="margin:0;">Card Studio Editor</h2>
+          <div style="display:flex; gap:6px;">
+            <button class="tiny primary" onclick="makeActiveOnly()" title="Enable only this card and save">Make Live Only</button>
+            <button class="tiny" onclick="duplicateCurrent()">Duplicate</button>
+            <button class="tiny danger" onclick="deleteCurrent()">Delete</button>
+          </div>
+        </div>
+        ${overrideBanner}
+        <div class="check-row">
+          <span><strong>Enabled</strong> (live on app open)</span>
+          <input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="snapshot(); updateField('enabled', this.checked)" />
+        </div>
+
+        <div class="section-card">
+          <h3>Layout &amp; Typography</h3>
+          <div class="grid-3">
+            <div>
+              <label>Layout</label>
+              <select onchange="snapshot(); updateField('layout', this.value)">
+                <option value="glass_center" ${(c.layout || 'glass_center') === 'glass_center' ? 'selected' : ''}>Glass Center</option>
+                <option value="hero_top" ${c.layout === 'hero_top' ? 'selected' : ''}>Hero Top</option>
+                <option value="compact_notice" ${c.layout === 'compact_notice' ? 'selected' : ''}>Compact Notice</option>
+                <option value="festive_poster" ${c.layout === 'festive_poster' ? 'selected' : ''}>Festive Poster</option>
+              </select>
+            </div>
+            <div>
+              <label>Font Style</label>
+              <select onchange="updateField('fontStyle', this.value)">
+                <option value="clean" ${(c.fontStyle || 'clean') === 'clean' ? 'selected' : ''}>Clean Modern</option>
+                <option value="display" ${c.fontStyle === 'display' ? 'selected' : ''}>Bold Display</option>
+                <option value="serif" ${c.fontStyle === 'serif' ? 'selected' : ''}>Editorial Serif</option>
+                <option value="script" ${c.fontStyle === 'script' ? 'selected' : ''}>Script</option>
+                <option value="mono" ${c.fontStyle === 'mono' ? 'selected' : ''}>Mono Tech</option>
+              </select>
+            </div>
+            <div>
+              <label>Signature Font</label>
+              <select onchange="updateField('signatureFontStyle', this.value)">
+                <option value="script" ${(c.signatureFontStyle || 'script') === 'script' ? 'selected' : ''}>Script</option>
+                <option value="serif" ${c.signatureFontStyle === 'serif' ? 'selected' : ''}>Serif</option>
+                <option value="clean" ${c.signatureFontStyle === 'clean' ? 'selected' : ''}>Clean</option>
+                <option value="display" ${c.signatureFontStyle === 'display' ? 'selected' : ''}>Display</option>
+                <option value="mono" ${c.signatureFontStyle === 'mono' ? 'selected' : ''}>Mono</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div>
+              <label>Align</label>
+              <select onchange="updateField('textAlign', this.value)">
+                <option value="center" ${(c.textAlign || 'center') === 'center' ? 'selected' : ''}>Center</option>
+                <option value="left" ${c.textAlign === 'left' ? 'selected' : ''}>Left</option>
+              </select>
+            </div>
+            <div>
+              <label>Spacing</label>
+              <select onchange="updateField('letterSpacing', this.value)">
+                <option value="tight" ${(c.letterSpacing || 'normal') === 'tight' ? 'selected' : ''}>Tight</option>
+                <option value="normal" ${(c.letterSpacing || 'normal') === 'normal' ? 'selected' : ''}>Normal</option>
+                <option value="wide" ${c.letterSpacing === 'wide' ? 'selected' : ''}>Wide</option>
+              </select>
+            </div>
+            <div class="check-row" style="margin-top:24px; padding:6px 9px;">
+              <span style="font-size:11px;">Auto-size</span>
+              <input type="checkbox" ${c.autoSizeText !== false ? 'checked' : ''} onchange="updateField('autoSizeText', this.checked)" />
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <h3>Multi-Color Gradient &amp; Themes (1, 2, or 3 Colors)</h3>
+          <div class="swatches">
+            ${COLOR_COMBOS.map((cb, idx) => `
+              <button class="swatch" style="background:linear-gradient(120deg, ${[cb.t1, cb.t2, cb.t3].filter(Boolean).join(', ')});" onclick="applyColorCombo(${idx})">${cb.name}</button>
+            `).join('')}
+          </div>
+          <label>Title Color Mix (up to 3 colors)</label>
+          <div class="color-triple">
+            <input type="color" value="${escapeHtml(c.titleColor || '#F5F7FB')}" oninput="updateField('titleColor', this.value)" />
+            <div class="color-chip-box">
+              <input type="color" value="${escapeHtml(c.titleColor2 || c.accentColor || '#5CE1E6')}" oninput="updateField('titleColor2', this.value)" />
+              <button class="clear-x" title="Clear 2nd color" onclick="updateField('titleColor2', '', true)">×</button>
+            </div>
+            <div class="color-chip-box">
+              <input type="color" value="${escapeHtml(c.titleColor3 || c.secondaryColor || '#9B6BFF')}" oninput="updateField('titleColor3', this.value)" />
+              <button class="clear-x" title="Clear 3rd color" onclick="updateField('titleColor3', '', true)">×</button>
+            </div>
+          </div>
+          <label>Signature Color Mix (up to 3 colors)</label>
+          <div class="color-triple">
+            <input type="color" value="${escapeHtml(c.signatureColor || c.accentColor || '#5CE1E6')}" oninput="updateField('signatureColor', this.value)" />
+            <div class="color-chip-box">
+              <input type="color" value="${escapeHtml(c.signatureColor2 || c.secondaryColor || '#C084FC')}" oninput="updateField('signatureColor2', this.value)" />
+              <button class="clear-x" title="Clear 2nd color" onclick="updateField('signatureColor2', '', true)">×</button>
+            </div>
+            <div class="color-chip-box">
+              <input type="color" value="${escapeHtml(c.signatureColor3 || '#FF7A59')}" oninput="updateField('signatureColor3', this.value)" />
+              <button class="clear-x" title="Clear 3rd color" onclick="updateField('signatureColor3', '', true)">×</button>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div><label>Accent</label><input type="color" value="${escapeHtml(c.accentColor || '#5CE1E6')}" oninput="updateField('accentColor', this.value)" /></div>
+            <div><label>Secondary</label><input type="color" value="${escapeHtml(c.secondaryColor || '#9B6BFF')}" oninput="updateField('secondaryColor', this.value)" /></div>
+            <div><label>Message Text</label><input type="color" value="${escapeHtml(c.messageColor || '#DCE1EC')}" oninput="updateField('messageColor', this.value)" /></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <h3>Artwork &amp; Scrim</h3>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" id="fld_imageUrl" placeholder="/cards/... or https://..." value="${escapeHtml(c.imageUrl || '')}" oninput="updateField('imageUrl', this.value)" />
+            <button class="tiny" onclick="document.getElementById('cardImgInput').click()">Upload</button>
+            <input id="cardImgInput" type="file" accept="image/*" style="display:none" onchange="if(this.files[0]) uploadImageFile(this.files[0]); this.value='';" />
+          </div>
+          <div class="grid-3">
+            <div><label>Opacity (${Math.round((c.imageOpacity ?? 0.48) * 100)}%)</label><input type="range" min="0" max="1" step="0.02" value="${c.imageOpacity ?? 0.48}" oninput="updateField('imageOpacity', Number(this.value))" /></div>
+            <div><label>Scrim (${Math.round((c.scrimOpacity ?? 0.72) * 100)}%)</label><input type="range" min="0.1" max="0.95" step="0.02" value="${c.scrimOpacity ?? 0.72}" oninput="updateField('scrimOpacity', Number(this.value))" /></div>
+            <div><label>Blur (${c.imageBlur ?? 0}px)</label><input type="range" min="0" max="14" step="1" value="${c.imageBlur ?? 0}" oninput="updateField('imageBlur', Number(this.value))" /></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <h3>Content (Or Edit Directly on Phone!)</h3>
+          <div class="grid-3">
+            <div><label>Unique ID</label><input type="text" value="${escapeHtml(c.id)}" oninput="updateField('id', this.value)" /></div>
+            <div><label>Type</label>
+              <select onchange="updateField('type', this.value)">
+                <option value="greeting" ${c.type === 'greeting' ? 'selected' : ''}>Greeting</option>
+                <option value="notice" ${c.type === 'notice' ? 'selected' : ''}>Notice</option>
+                <option value="maintenance" ${c.type === 'maintenance' ? 'selected' : ''}>Maintenance</option>
+              </select>
+            </div>
+            <div><label>Priority</label><input type="number" value="${Number(c.priority || 0)}" oninput="updateField('priority', Number(this.value || 0))" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label>Badge</label><input id="fld_badge" type="text" value="${escapeHtml(c.badge)}" oninput="updateField('badge', this.value)" /></div>
+            <div><label>Subtitle</label><input id="fld_subtitle" type="text" value="${escapeHtml(c.subtitle)}" oninput="updateField('subtitle', this.value)" /></div>
+          </div>
+          <div class="label-row"><label>Title</label><span class="counter" id="cnt_title">${(c.title || '').length} chars</span></div>
+          <input id="fld_title" type="text" value="${escapeHtml(c.title)}" oninput="updateField('title', this.value)" />
+          <div class="label-row"><label>Message</label><span class="counter" id="cnt_message">${(c.message || '').length} chars</span></div>
+          <textarea id="fld_message" oninput="updateField('message', this.value)">${escapeHtml(c.message)}</textarea>
+          <div class="grid-2">
+            <div><label>Signature</label><input id="fld_signature" type="text" value="${escapeHtml(c.signature)}" oninput="updateField('signature', this.value)" /></div>
+            <div><label>Primary Button</label><input id="fld_ctaLabel" type="text" value="${escapeHtml(c.ctaLabel)}" oninput="updateField('ctaLabel', this.value)" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label>Button URL (optional)</label><input type="url" value="${escapeHtml(c.ctaUrl)}" oninput="updateField('ctaUrl', this.value)" /></div>
+            <div><label>Secondary Button (optional)</label><input id="fld_secondaryCtaLabel" type="text" placeholder="e.g. Later" value="${escapeHtml(c.secondaryCtaLabel || '')}" oninput="updateField('secondaryCtaLabel', this.value)" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label>Start Date &amp; Time</label><input type="datetime-local" value="${escapeHtml(toLocalDatetimeInput(c.startAt))}" onchange="updateField('startAt', this.value ? new Date(this.value).toISOString() : '')" /></div>
+            <div><label>Expiry Date &amp; Time</label><input type="datetime-local" value="${escapeHtml(toLocalDatetimeInput(c.endAt))}" onchange="updateField('endAt', this.value ? new Date(this.value).toISOString() : ''); renderList();" /></div>
+          </div>
+          <label>Quick Auto-Expire Timer</label>
+          <div class="dur-row">
+            <button class="tiny" onclick="setQuickExpiry(15)">+15 min</button>
+            <button class="tiny" onclick="setQuickExpiry(60)">+1 hr</button>
+            <button class="tiny" onclick="setQuickExpiry(360)">+6 hrs</button>
+            <button class="tiny" onclick="setQuickExpiry(1440)">+1 day</button>
+            <button class="tiny" onclick="setQuickExpiry(4320)">+3 days</button>
+            <button class="tiny" onclick="setQuickExpiry(10080)">+7 days</button>
+            <button class="tiny danger" onclick="updateField('endAt','',true)">Clear</button>
+          </div>
+          <div class="grid-3">
+            <div class="check-row"><span>Show Once</span><input type="checkbox" ${c.showOnce !== false ? 'checked' : ''} onchange="updateField('showOnce', this.checked)" /></div>
+            <div class="check-row"><span>Dismissible</span><input type="checkbox" ${c.dismissible !== false ? 'checked' : ''} onchange="updateField('dismissible', this.checked)" /></div>
+            <div class="check-row"><span>Auto-delete</span><input type="checkbox" ${c.autoDeleteOnExpire !== false ? 'checked' : ''} onchange="updateField('autoDeleteOnExpire', this.checked); renderList();" /></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPreview() {
+      const el = document.getElementById('phonePreview');
+      const c = config.cards[selectedIndex];
+      if (!c) { el.innerHTML = ''; return; }
+
+      const accent = c.accentColor || '#FFFFFF';
+      const secondary = c.secondaryColor || accent;
+      const layout = c.layout || 'glass_center';
+      const align = c.textAlign === 'left' ? 'left' : 'center';
+      const font = FONT_CSS[c.fontStyle || 'clean'] || FONT_CSS.clean;
+      const sigFont = FONT_CSS[c.signatureFontStyle || 'script'] || FONT_CSS.script;
+      const ls = letterSpacingPx(c.letterSpacing);
+      const tSize = computeAutoTitleSize(c.title, c.autoSizeText !== false);
+      const mSize = computeAutoMessageSize(c.message, c.autoSizeText !== false);
+      const ctaSize = computeAutoCtaSize(c.ctaLabel);
+      const ctaText = c.ctaTextColor || autoContrastText(accent);
+      const imgOp = c.imageOpacity ?? 0.48;
+      const scrim = c.scrimOpacity ?? 0.78;
+      const blur = c.imageBlur ?? 0;
+
+      const titleStyle = `${textStyleAttr(c.titleColor, c.titleColor2, c.titleColor3, '#FFFFFF')} font-family:${font}; font-size:${tSize}px; letter-spacing:${ls};`;
+      const sigStyle = `${textStyleAttr(c.signatureColor, c.signatureColor2, c.signatureColor3, '#E5E5EA')} font-family:${sigFont};`;
+
+      const bgImgHtml = c.imageUrl && layout !== 'hero_top'
+        ? `<img class="aura-dialog-bg-img" src="${escapeHtml(c.imageUrl)}" style="opacity:${imgOp}; filter:blur(${blur}px);" alt="" />`
+        : '';
+      const heroHtml = layout === 'hero_top'
+        ? `<div class="aura-dialog-hero">
+             ${c.imageUrl ? `<img src="${escapeHtml(c.imageUrl)}" style="opacity:${Math.max(0.85, imgOp)}; filter:blur(${blur}px);" alt="" />` : ''}
+             <div style="position:absolute;inset:0;background:linear-gradient(180deg, transparent 35%, #141416 100%);"></div>
+           </div>`
+        : '';
+
+      const scrimBg = layout === 'festive_poster'
+        ? `linear-gradient(180deg, rgba(0,0,0,${(scrim * 0.25).toFixed(2)}) 0%, rgba(20,20,22,${(scrim * 0.92).toFixed(2)}) 58%, rgba(20,20,22,0.98) 100%)`
+        : `linear-gradient(180deg, rgba(20,20,22,${(scrim * 0.65).toFixed(2)}) 0%, rgba(20,20,22,${scrim.toFixed(2)}) 100%)`;
+
+      const ctaBg = secondary && secondary.toLowerCase() !== accent.toLowerCase()
+        ? `linear-gradient(135deg, ${accent}, ${secondary})`
+        : accent;
+
+      const secondaryLabel = c.secondaryCtaLabel || (c.dismissible !== false && c.ctaUrl ? 'Not Now' : '');
+      const topJustify = c.badge ? (align === 'left' ? 'space-between' : 'center') : 'flex-end';
+
+      el.innerHTML = `
+        <div class="aura-dialog">
+          ${bgImgHtml}
+          ${c.imageUrl && layout !== 'hero_top' ? `<div class="aura-dialog-scrim" style="background:${scrimBg};"></div>` : ''}
+          ${heroHtml}
+          <div class="aura-dialog-content align-${align}" style="${layout === 'festive_poster' ? 'padding-top:88px;' : ''}">
+            ${(c.badge || (align === 'left' && c.dismissible !== false)) ? `
+              <div class="aura-top-row" style="justify-content:${topJustify};">
+                ${c.badge ? `<span class="aura-badge" contenteditable="true" onblur="bindInline(this,'badge')">${escapeHtml(c.badge)}</span>` : ''}
+                ${(align === 'left' && c.dismissible !== false) ? `<span class="aura-close-x">×</span>` : ''}
+              </div>
+            ` : ''}
+            ${(!c.imageUrl && layout !== 'hero_top') ? `<img class="aura-logo-mark" src="/logo.png" alt="AuraMusic" />` : ''}
+            <h3 class="aura-title" contenteditable="true" oninput="bindInline(this,'title')" style="${titleStyle}">${escapeHtml(c.title || 'Your Title')}</h3>
+            ${c.subtitle ? `<p class="aura-subtitle" contenteditable="true" oninput="bindInline(this,'subtitle')" style="color:${c.subtitleColor || '#8E8E93'}; font-family:${font};">${escapeHtml(c.subtitle)}</p>` : ''}
+            <p class="aura-msg" contenteditable="true" oninput="bindInline(this,'message')" style="color:${c.messageColor || '#E5E5EA'}; font-family:${font}; font-size:${mSize}px;">${escapeHtml(c.message || '')}</p>
+            ${c.signature ? `<p class="aura-sig" contenteditable="true" oninput="bindInline(this,'signature')" style="${sigStyle}">${escapeHtml(c.signature)}</p>` : ''}
+            <div class="aura-cta" contenteditable="true" oninput="bindInline(this,'ctaLabel')" style="background:${ctaBg}; color:${ctaText}; font-size:${ctaSize}px;">${escapeHtml(c.ctaLabel || 'Got it')}</div>
+            ${secondaryLabel ? `<div class="aura-secondary-cta" contenteditable="true" oninput="bindInline(this,'secondaryCtaLabel')">${escapeHtml(secondaryLabel)}</div>` : ''}
+          </div>
+        </div>
+      `;
+      updateSizeReadout();
+    }
+
+    function render() {
+      renderList();
+      renderEditor();
+      renderPreview();
+    }
+
+    if (adminPin) {
+      document.getElementById('lockScreen').classList.add('hidden');
+      loadConfig();
+    } else {
+      setTimeout(() => document.getElementById('pinInput').focus(), 80);
+    }
+    setInterval(() => { if (adminPin && mode === 'cards') renderList(); }, 30000);
+  </script>
+</body>
+</html>
