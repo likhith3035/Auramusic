@@ -18,18 +18,24 @@ function buildOpenGraphTags({ kind, title, description, image, canonicalUrl }) {
       : 'website';
   const robots = kind === 'home' ? 'index, follow' : 'noindex, follow';
   return `
+  <meta name="title" content="${escapeHtml(title)}">
   <meta name="description" content="${escapeHtml(description)}">
   <meta name="keywords" content="AuraMusic, Aura Music, AuraMusic by Likhith, AuraMusic by Kami Likhith, Kami Likhith AuraMusic, Likhith AuraMusic, AuraMusic APK download, AuraMusic latest version, AuraMusic GitHub, ad-free music player, no ads music app, free music player no subscription, offline music player Android, DJ mode music player, Listen Together party room, USB DAC music player, offline lyrics Telugu, Spotify alternative no ads">
   <meta name="author" content="${escapeHtml(DEVELOPER_CREDITS.name)}">
+  <meta name="application-name" content="${escapeHtml(BRAND.name)}">
+  <meta name="apple-mobile-web-app-title" content="${escapeHtml(BRAND.name)}">
   <meta name="robots" content="${robots}">
+  <meta name="theme-color" content="#07080b">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <meta property="og:site_name" content="${escapeHtml(BRAND.name)}">
+  <meta property="og:locale" content="en_US">
   <meta property="og:type" content="${ogType}">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:image" content="${escapeHtml(image)}">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:url" content="${escapeHtml(canonicalUrl)}">
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${escapeHtml(image)}">`;
@@ -42,9 +48,11 @@ function buildHomeJsonLd({ canonicalUrl, releases }) {
     '@graph': [
       {
         '@type': 'WebSite',
+        '@id': `${canonicalUrl}#website`,
         name: BRAND.name,
         alternateName: ['Aura Music', 'AuraMusic by Likhith', 'AuraMusic by Kami Likhith', 'AuraMusic APK'],
         url: canonicalUrl,
+        inLanguage: 'en',
         description: BRAND.tagline,
         author: { '@id': `${canonicalUrl}#creator` },
       },
@@ -63,6 +71,7 @@ function buildHomeJsonLd({ canonicalUrl, releases }) {
       },
       {
         '@type': 'SoftwareApplication',
+        '@id': `${canonicalUrl}#app`,
         name: BRAND.name,
         alternateName: ['Aura Music', 'AuraMusic by Likhith', 'AuraMusic by Kami Likhith', 'AuraMusic APK'],
         description: BRAND.tagline,
@@ -71,6 +80,7 @@ function buildHomeJsonLd({ canonicalUrl, releases }) {
         applicationCategory: 'MultimediaApplication',
         operatingSystem: 'Android, Windows, Linux, Android TV',
         softwareVersion: latestVersion,
+        isPartOf: { '@id': `${canonicalUrl}#website` },
         author: { '@id': `${canonicalUrl}#creator` },
         offers: {
           '@type': 'Offer',
@@ -626,8 +636,11 @@ export function renderDocument({ model, releases }) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(model.pageTitle)}</title>
-  <link rel="icon" type="image/png" href="${BRAND.logo}">
-  <link rel="apple-touch-icon" href="${BRAND.logo}">
+  <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
+  <link rel="icon" type="image/png" href="${BRAND.logo}" sizes="512x512">
+  <link rel="shortcut icon" href="/favicon-96x96.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
   ${og}
   ${jsonLd}
   <link rel="preconnect" href="https://fonts.googleapis.com">
