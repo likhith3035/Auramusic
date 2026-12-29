@@ -62,13 +62,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -379,6 +386,20 @@ fun AuraGreetingHeader(
         if (appHost == null) kotlinx.coroutines.flow.MutableStateFlow(0) else null
     }
     val persistedClockIndex by (appHost?.homeClockStyleIndex ?: fallbackClockFlow!!).collectAsStateWithLifecycle()
+    val fallbackSeasonalFlow = remember(appHost) {
+        if (appHost == null) kotlinx.coroutines.flow.MutableStateFlow(SeasonalHeaderMode.AUTO.key) else null
+    }
+    val seasonalHeaderMode by (appHost?.seasonalHeaderMode ?: fallbackSeasonalFlow!!).collectAsStateWithLifecycle()
+    val activeFestival = remember(seasonalHeaderMode, clockCalendar) {
+        activeSeasonalFestival(seasonalHeaderMode, clockCalendar)
+    }
+    val newYearDisplayYear = remember(clockCalendar) {
+        celebratedYear(
+            year = clockCalendar.get(Calendar.YEAR),
+            month = clockCalendar.get(Calendar.MONTH) + 1,
+            dayOfMonth = clockCalendar.get(Calendar.DAY_OF_MONTH),
+        )
+    }
     var localClockStyleIndex by remember { mutableIntStateOf(0) }
     val activeClockIndex = if (appHost != null) persistedClockIndex else localClockStyleIndex
 
@@ -416,6 +437,41 @@ fun AuraGreetingHeader(
             topInset = topInset,
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (activeFestival != null) {
+            SeasonalHeaderOverlay(
+                festival = activeFestival,
+                isDay = weather.isDay,
+                lightMode = !isDarkBackdrop,
+                reduceAnimation = reduceAnimation,
+                topInset = topInset,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // Subtle dynamic script year mark tucked neatly above the skyline on New Year only
+            if (activeFestival == SeasonalFestival.NEW_YEAR) {
+                Text(
+                    text = newYearDisplayYear.toString(),
+                    style = TextStyle(
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 24.sp,
+                        letterSpacing = 1.sp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFFFFF8DC), Color(0xFFF5B642)),
+                        ),
+                        shadow = Shadow(
+                            color = Color(0xFFF59E0B).copy(alpha = 0.45f),
+                            offset = Offset(0f, 2f),
+                            blurRadius = 10f,
+                        ),
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 38.dp),
+                )
+            }
+        }
 
         // Subtle tap target on the right celestial sky area for opening weather/location controls
         Box(
@@ -581,23 +637,119 @@ fun AuraGreetingHeader(
 
                 // Bottom Section: Dynamic Headline Greeting & Playback/Atmospheric Subtitle
                 Column(modifier = Modifier.padding(end = celestialReserve)) {
-                    Text(
-                        text = headlineGreeting,
-                        style = TextStyle(
-                            fontFamily = bodyFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            letterSpacing = (-0.4).sp,
-                            shadow = Shadow(
-                                color = textShadowColor.copy(alpha = (textShadowColor.alpha * 0.85f).coerceIn(0f, 1f)),
-                                offset = Offset(0f, 2f),
-                                blurRadius = 6f,
+                    if (activeFestival != null) {
+                        val isAdvance = remember(clockCalendar, activeFestival) {
+                            activeFestival == SeasonalFestival.NEW_YEAR &&
+                                isAdvanceNewYear(
+                                    month = clockCalendar.get(Calendar.MONTH) + 1,
+                                    dayOfMonth = clockCalendar.get(Calendar.DAY_OF_MONTH),
+                                )
+                        }
+                        val parts = remember(activeFestival, firstName, isAdvance) {
+                            formatFestivalGreeting(activeFestival, firstName, isAdvance = isAdvance)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = primaryInk,
+                                                fontStyle = FontStyle.Italic,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            ),
+                                        ) {
+                                            append(parts.prefix)
+                                        }
+                                        withStyle(
+                                            SpanStyle(
+                                                brush = Brush.linearGradient(
+                                                    colors = listOf(activeFestival.accentStart, activeFestival.accentEnd),
+                                                ),
+                                                fontStyle = FontStyle.Italic,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            ),
+                                        ) {
+                                            append(parts.festivalWord)
+                                        }
+                                        if (parts.suffix.isNotEmpty()) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = primaryInk,
+                                                    fontStyle = FontStyle.Italic,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                            ) {
+                                                append(parts.suffix)
+                                            }
+                                        }
+                                    },
+                                    style = TextStyle(
+                                        fontFamily = bodyFontFamily,
+                                        fontSize = if (isAdvance) 17.5.sp else 21.sp,
+                                        letterSpacing = (-0.3).sp,
+                                        shadow = Shadow(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            offset = Offset(0f, 2f),
+                                            blurRadius = 6f,
+                                        ),
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                // Curved calligraphic accent brushstroke under the greeting
+                                Canvas(
+                                    modifier = Modifier
+                                        .padding(top = 1.dp, start = if (isAdvance) 96.dp else 44.dp)
+                                        .width(if (isAdvance) 68.dp else 74.dp)
+                                        .height(6.dp),
+                                ) {
+                                    val path = Path().apply {
+                                        moveTo(0f, size.height * 0.78f)
+                                        quadraticTo(size.width * 0.45f, 0f, size.width, size.height * 0.42f)
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(
+                                                activeFestival.underlineColor,
+                                                activeFestival.accentStart,
+                                                activeFestival.underlineColor.copy(alpha = 0.25f),
+                                            ),
+                                        ),
+                                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            FestivalSparkleGlyph(
+                                color = activeFestival.accentStart,
+                                modifier = Modifier
+                                    .padding(bottom = 8.dp)
+                                    .size(16.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = headlineGreeting,
+                            style = TextStyle(
+                                fontFamily = bodyFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                letterSpacing = (-0.4).sp,
+                                shadow = Shadow(
+                                    color = textShadowColor.copy(alpha = (textShadowColor.alpha * 0.85f).coerceIn(0f, 1f)),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 6f,
+                                ),
                             ),
-                        ),
-                        color = primaryInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            color = primaryInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
 
                     Spacer(Modifier.height(3.dp))
 
@@ -652,6 +804,29 @@ fun AuraGreetingHeader(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FestivalSparkleGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        fun drawFourPointStar(cx: Float, cy: Float, r: Float, starColor: Color) {
+            val inner = r * 0.24f
+            val path = Path().apply {
+                moveTo(cx, cy - r)
+                quadraticTo(cx + inner * 0.45f, cy - inner * 0.45f, cx + r, cy)
+                quadraticTo(cx + inner * 0.45f, cy + inner * 0.45f, cx, cy + r)
+                quadraticTo(cx - inner * 0.45f, cy + inner * 0.45f, cx - r, cy)
+                quadraticTo(cx - inner * 0.45f, cy - inner * 0.45f, cx, cy - r)
+                close()
+            }
+            drawPath(path = path, color = starColor)
+        }
+        drawFourPointStar(size.width * 0.62f, size.height * 0.36f, size.minDimension * 0.36f, color)
+        drawFourPointStar(size.width * 0.24f, size.height * 0.72f, size.minDimension * 0.20f, color.copy(alpha = 0.85f))
     }
 }
 
