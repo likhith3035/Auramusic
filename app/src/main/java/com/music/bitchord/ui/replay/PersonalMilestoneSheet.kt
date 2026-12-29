@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -218,6 +220,7 @@ internal suspend fun buildPersonalMilestoneBitmap(
         heroArtwork = stone.artworkUrl?.let { loadedBitmaps[it] },
         heroArtworkCircular = stone.isCircularArtwork,
         spotlightItems = spotlights,
+        context = context,
     )
 }
 
@@ -286,10 +289,14 @@ internal fun PersonalMilestoneSheet(
         )
     }
 
+    val scheme = MaterialTheme.colorScheme
+    val hairline = scheme.outline.copy(alpha = 0.26f)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = scheme.surface,
+        contentColor = scheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Box(
@@ -303,40 +310,52 @@ internal fun PersonalMilestoneSheet(
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color(0xFFF5C451),
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.milestones_sheet_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = scheme.onSurface,
                         )
                         Text(
                             text = stringResource(R.string.milestones_sheet_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = scheme.onSurfaceVariant,
+                        )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
-                // Stone selection pills
+                // Stone selection pills (clean monochrome active state matching Library card)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,11 +366,10 @@ internal fun PersonalMilestoneSheet(
                         val active = selectedStone.id == stone.id
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            color = if (active) scheme.onSurface else scheme.surfaceContainer,
                             border = BorderStroke(
-                                1.dp,
-                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                0.8.dp,
+                                if (active) scheme.onSurface else hairline,
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -365,14 +383,19 @@ internal fun PersonalMilestoneSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (!stone.unlocked) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(12.dp))
+                                    Icon(
+                                        Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = if (active) scheme.surface else scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(12.dp),
+                                    )
                                     Spacer(Modifier.width(4.dp))
                                 }
                                 Text(
                                     text = stone.title,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (active) scheme.surface else scheme.onSurfaceVariant,
                                     maxLines = 1,
                                 )
                             }
@@ -380,9 +403,9 @@ internal fun PersonalMilestoneSheet(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
 
-                // Stone Theme Pills
+                // Stone material theme pills with luminance-safe text (crisp on Frosted Marble too)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -391,15 +414,17 @@ internal fun PersonalMilestoneSheet(
                 ) {
                     MilestoneStoneTheme.entries.forEach { t ->
                         val active = selectedTheme == t
+                        val chipBg = Color(t.stoneTop)
+                        val chipInk = if (chipBg.luminance() > 0.52f) Color(0xFF0F172A) else Color.White
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(t.stoneTop),
+                            shape = RoundedCornerShape(50),
+                            color = chipBg,
                             border = BorderStroke(
-                                if (active) 2.dp else 1.dp,
-                                if (active) Color(t.primaryAccent) else Color(t.strokeColor),
+                                if (active) 1.8.dp else 0.8.dp,
+                                if (active) scheme.primary else hairline,
                             ),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(50))
                                 .clickable { selectedTheme = t },
                         ) {
                             Row(
@@ -408,7 +433,7 @@ internal fun PersonalMilestoneSheet(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(9.dp)
+                                        .size(8.dp)
                                         .clip(CircleShape)
                                         .background(Color(t.primaryAccent)),
                                 )
@@ -416,7 +441,7 @@ internal fun PersonalMilestoneSheet(
                                 Text(
                                     text = t.displayName,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    color = chipInk,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -426,185 +451,35 @@ internal fun PersonalMilestoneSheet(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
 
-                // Interactive Top Singer & Top Song Milestone selector cards
-                val topArtistEntry = summary.artists.firstOrNull()
-                val topSongEntry = summary.songs.firstOrNull()
-                if (topArtistEntry != null || topSongEntry != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        topArtistEntry?.let { artist ->
-                            val isSelected = selectedStone.id == "artist"
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isSelected) 0.72f else 0.42f),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) Color(selectedTheme.primaryAccent) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        stones.firstOrNull { it.id == "artist" }?.let {
-                                            selectedStone = it
-                                            selectedTheme = it.defaultTheme
-                                        }
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (!artist.artworkUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = artist.artworkUrl,
-                                                contentDescription = artist.title,
-                                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                                contentScale = ContentScale.Crop,
-                                            )
-                                        } else {
-                                            Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(22.dp))
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.milestones_top_singer_tag),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(selectedTheme.primaryAccent),
-                                        )
-                                        Text(
-                                            text = artist.title,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                R.string.milestones_plays_min,
-                                                artist.plays,
-                                                (artist.ms / 60_000).toInt(),
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        topSongEntry?.let { rankedSong ->
-                            val isSelected = selectedStone.id == "anthem"
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isSelected) 0.72f else 0.42f),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) Color(selectedTheme.primaryAccent) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        stones.firstOrNull { it.id == "anthem" }?.let {
-                                            selectedStone = it
-                                            selectedTheme = it.defaultTheme
-                                        }
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (!rankedSong.song.thumbnailUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = rankedSong.song.thumbnailUrl,
-                                                contentDescription = rankedSong.song.title,
-                                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
-                                                contentScale = ContentScale.Crop,
-                                            )
-                                        } else {
-                                            Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(22.dp))
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.milestones_top_song_tag, rankedSong.plays),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(selectedTheme.primaryAccent),
-                                        )
-                                        Text(
-                                            text = rankedSong.song.title,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = rankedSong.song.artist,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                } else {
-                    Spacer(Modifier.height(2.dp))
-                }
-
-                Box(
+                // Sculpted 4:5 poster preview with hairline border (visible on Light Mode & Frosted Marble)
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1080f / 1350f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(selectedTheme.bgColor)),
-                    contentAlignment = Alignment.Center,
+                        .aspectRatio(1080f / 1350f),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(selectedTheme.bgColor),
+                    border = BorderStroke(0.8.dp, hairline),
                 ) {
-                    val bmp = previewBitmap
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "Personal milestone preview",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit,
-                        )
-                    } else {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val bmp = previewBitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Personal milestone preview",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                color = scheme.primary,
+                            )
+                        }
                     }
                 }
 
@@ -630,8 +505,10 @@ internal fun PersonalMilestoneSheet(
                             }
                         },
                         enabled = !isSharing && previewBitmap != null,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 42.dp),
+                        shape = RoundedCornerShape(50),
                     ) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -639,6 +516,7 @@ internal fun PersonalMilestoneSheet(
                             text = if (isSharing) stringResource(R.string.milestones_sharing) else stringResource(R.string.milestones_share_stone),
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
+                            maxLines = 1,
                         )
                     }
 
@@ -656,8 +534,11 @@ internal fun PersonalMilestoneSheet(
                             }
                         },
                         enabled = !isSaving && previewBitmap != null,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 42.dp),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(0.8.dp, scheme.outline.copy(alpha = 0.36f)),
                     ) {
                         Icon(
                             imageVector = if (savedSuccess) Icons.Rounded.Check else Icons.Rounded.Download,
@@ -669,6 +550,7 @@ internal fun PersonalMilestoneSheet(
                             text = if (isSaving) stringResource(R.string.milestones_saving) else stringResource(R.string.milestones_save_png),
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -678,12 +560,12 @@ internal fun PersonalMilestoneSheet(
                     Text(
                         text = notice.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF10B981),
+                        color = if (savedSuccess) Color(0xFF10B981) else scheme.error,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
             }
         }
     }

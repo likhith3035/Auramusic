@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -359,8 +362,20 @@ fun MusicDnaPassportSheet(
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var exporting by remember { mutableStateOf(false) }
 
+    val scheme = MaterialTheme.colorScheme
+    val hairline = scheme.outline.copy(alpha = 0.26f)
+    var savedSuccess by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(summary, streak, holderName, selectedTheme) {
-        val topArtist = dna.topArtists.firstOrNull() ?: "Your Queue"
+        val topArtistEntry = summary.artists.firstOrNull()
+        val topSongEntry = summary.songs.firstOrNull()
+        val topArtist = topArtistEntry?.title ?: "Your Queue"
+        val heroArtUrl = topArtistEntry?.artworkUrl ?: topSongEntry?.song?.thumbnailUrl
+        val heroArtCircular = topArtistEntry?.artworkUrl != null
+        val heroArtBitmap = heroArtUrl?.let { url ->
+            withContext(Dispatchers.IO) { loadBitmap(context, url) }
+        }
         val footerArtists = dna.topArtists.take(3).joinToString(" • ").ifBlank { summary.label }
         val streakTileValue = when {
             (streak?.currentDays ?: 0) > 0 -> "${streak!!.currentDays}d"
@@ -369,21 +384,24 @@ fun MusicDnaPassportSheet(
         }
         val rendered = withContext(Dispatchers.Default) {
             TelemetryCardRenderer.renderCustomStonePoster(
-                eyebrow = "${dna.passportCode} • ${summary.label.uppercase(Locale.ROOT)}",
+                eyebrow = "LISTENER PASSPORT · ${summary.label.uppercase(Locale.ROOT)}",
                 topRightTag = dna.peakHourWindow.uppercase(Locale.ROOT),
                 numberText = dna.archetypeTitle,
                 labelText = dna.archetypeTagline,
-                subtitleText = holderName.takeIf { it.isNotBlank() }?.let { "Issued to $it • $topArtist #1" }
-                    ?: "$topArtist #1 • ${summary.hours.coerceAtLeast(1)}h listened",
+                subtitleText = holderName.takeIf { it.isNotBlank() }?.let { "$it · $topArtist #1" }
+                    ?: "$topArtist #1 · ${summary.hours.coerceAtLeast(1)}h listened",
                 theme = selectedTheme,
                 tiles = listOf(
                     Triple("PEAK HOUR", dna.peakHourLabel, dna.peakHourWindow),
                     Triple("TOP GENRE", dna.topGenre, "${summary.distinctArtists} artists"),
                     Triple("STREAK", streakTileValue, "${streak?.totalActiveDays ?: 0} active days"),
-                    Triple("ROTATION", dna.focusRatioLabel, "${summary.totalPlays} plays"),
+                    Triple("REPLAY", dna.focusRatioLabel, "${summary.totalPlays} plays"),
                 ),
                 footerTitle = footerArtists,
-                footerRightTag = "AuraMusic DNA",
+                footerRightTag = dna.passportCode,
+                heroArtwork = heroArtBitmap,
+                heroArtworkCircular = heroArtCircular,
+                context = context,
             )
         }
         bitmap = rendered
@@ -392,119 +410,141 @@ fun MusicDnaPassportSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF101116),
-        contentColor = Color.White,
+        containerColor = scheme.surface,
+        contentColor = scheme.onSurface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Badge,
-                    contentDescription = null,
-                    tint = Color(0xFFE7C779),
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Badge,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Listener Passport",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "${dna.archetypeTitle} • ${dna.passportCode}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.7f))
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = scheme.onSurfaceVariant)
                 }
             }
 
+            // Stone material theme pills with luminance-safe text (crisp on Frosted Marble too)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MilestoneStoneTheme.entries.forEach { theme ->
-                    FilterChip(
-                        selected = selectedTheme == theme,
-                        onClick = { selectedTheme = theme },
-                        label = { Text(theme.displayName, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(theme.stoneTop),
-                            selectedLabelColor = Color.White,
-                            labelColor = Color.White.copy(alpha = 0.75f),
+                MilestoneStoneTheme.entries.forEach { t ->
+                    val active = selectedTheme == t
+                    val chipBg = Color(t.stoneTop)
+                    val chipInk = if (chipBg.luminance() > 0.52f) Color(0xFF0F172A) else Color.White
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = chipBg,
+                        border = BorderStroke(
+                            if (active) 1.8.dp else 0.8.dp,
+                            if (active) scheme.primary else hairline,
                         ),
-                    )
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { selectedTheme = t },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(t.primaryAccent)),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = t.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = chipInk,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
 
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 5f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF0A0A0E)),
-                contentAlignment = Alignment.Center,
+                    .aspectRatio(4f / 5f),
+                shape = RoundedCornerShape(18.dp),
+                color = Color(selectedTheme.bgColor),
+                border = BorderStroke(0.8.dp, hairline),
             ) {
-                val bmp = bitmap
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Music DNA Listener Passport",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    CircularProgressIndicator(color = Color.White.copy(alpha = 0.7f))
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = bitmap
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Music DNA Listener Passport",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = scheme.primary,
+                        )
+                    }
                 }
             }
 
+            // Consistent action order matching View Stones: Share (primary, left) · Save PNG (outline, right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
-                    onClick = {
-                        val bmp = bitmap ?: return@OutlinedButton
-                        exporting = true
-                        scope.launch {
-                            val saved = savePosterBitmapToGallery(context, bmp, "aura_music_dna_${dna.passportCode}.png")
-                            exporting = false
-                            Toast.makeText(
-                                context,
-                                if (saved) "Saved Passport to Photos" else "Could not save Passport",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                    enabled = bitmap != null && !exporting,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Save PNG", maxLines = 1)
-                }
-
                 Button(
                     onClick = {
                         val bmp = bitmap ?: return@Button
@@ -521,17 +561,51 @@ fun MusicDnaPassportSheet(
                         }
                     },
                     enabled = bitmap != null && !exporting,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black,
-                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(50),
                 ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Share Passport", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                    Text("Share Passport", maxLines = 1, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        val bmp = bitmap ?: return@OutlinedButton
+                        exporting = true
+                        scope.launch {
+                            val saved = savePosterBitmapToGallery(context, bmp, "aura_music_dna_${dna.passportCode}.png")
+                            exporting = false
+                            savedSuccess = saved
+                            notice = if (saved) "Saved to Pictures/AuraMusic!" else "Could not save Passport."
+                        }
+                    },
+                    enabled = bitmap != null && !exporting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(0.8.dp, scheme.outline.copy(alpha = 0.36f)),
+                ) {
+                    Icon(
+                        imageVector = if (savedSuccess) Icons.Rounded.Check else Icons.Rounded.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save PNG", maxLines = 1, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+            }
+
+            if (notice != null) {
+                Text(
+                    text = notice.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (savedSuccess) Color(0xFF10B981) else scheme.error,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

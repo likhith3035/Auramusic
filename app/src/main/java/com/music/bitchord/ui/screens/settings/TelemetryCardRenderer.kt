@@ -14,6 +14,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
+import com.music.bitchord.R
 import com.music.bitchord.data.telemetry.GitHubDownloadsSummary
 import com.music.bitchord.data.telemetry.LiveNetworkPulse
 import com.music.bitchord.data.telemetry.PostHogInsightsSnapshot
@@ -40,56 +42,56 @@ enum class MilestoneStoneTheme(
     val strokeColor: Int,
 ) {
     OBSIDIAN_GOLD(
-        displayName = "Obsidian Gold",
-        bgColor = 0xFF08080B.toInt(),
-        panelTop = 0xFF141418.toInt(),
-        panelBottom = 0xFF0E0E12.toInt(),
-        stoneTop = 0xFF23222A.toInt(),
-        stoneBottom = 0xFF121116.toInt(),
-        primaryAccent = 0xFFF5C451.toInt(),
-        secondaryAccent = 0xFFFB923C.toInt(),
-        textPrimary = 0xFFFFFFFF.toInt(),
-        textSecondary = 0xFFA1A1AA.toInt(),
-        strokeColor = 0xFF3A3528.toInt(),
+        displayName = "Vinyl Noir",
+        bgColor = 0xFF0C0B0A.toInt(),
+        panelTop = 0xFF151311.toInt(),
+        panelBottom = 0xFF0E0D0C.toInt(),
+        stoneTop = 0xFF221F1B.toInt(),
+        stoneBottom = 0xFF12100E.toInt(),
+        primaryAccent = 0xFFD9A74A.toInt(),
+        secondaryAccent = 0xFFB89B6A.toInt(),
+        textPrimary = 0xFFF4EFE6.toInt(),
+        textSecondary = 0xFF9F9689.toInt(),
+        strokeColor = 0xFF2B2722.toInt(),
     ),
     CRIMSON_ONYX(
-        displayName = "Crimson Onyx",
-        bgColor = 0xFF09070B.toInt(),
-        panelTop = 0xFF171219.toInt(),
-        panelBottom = 0xFF100D13.toInt(),
-        stoneTop = 0xFF261D28.toInt(),
-        stoneBottom = 0xFF151017.toInt(),
-        primaryAccent = 0xFFF43F5E.toInt(),
-        secondaryAccent = 0xFF8B5CF6.toInt(),
-        textPrimary = 0xFFFFFFFF.toInt(),
-        textSecondary = 0xFFB4B4BE.toInt(),
-        strokeColor = 0xFF3E2632.toInt(),
+        displayName = "Velvet Wine",
+        bgColor = 0xFF140A0D.toInt(),
+        panelTop = 0xFF1D1014.toInt(),
+        panelBottom = 0xFF12090C.toInt(),
+        stoneTop = 0xFF2C171E.toInt(),
+        stoneBottom = 0xFF160B0E.toInt(),
+        primaryAccent = 0xFFE8637D.toInt(),
+        secondaryAccent = 0xFFB04C62.toInt(),
+        textPrimary = 0xFFFAF3F5.toInt(),
+        textSecondary = 0xFFAB9098.toInt(),
+        strokeColor = 0xFF351D25.toInt(),
     ),
     FROSTED_MARBLE(
-        displayName = "Frosted Marble",
-        bgColor = 0xFF0B0E14.toInt(),
-        panelTop = 0xFF181D27.toInt(),
-        panelBottom = 0xFF11151E.toInt(),
-        stoneTop = 0xFF2B3242.toInt(),
-        stoneBottom = 0xFF181D27.toInt(),
-        primaryAccent = 0xFF38BDF8.toInt(),
-        secondaryAccent = 0xFFE2E8F0.toInt(),
-        textPrimary = 0xFFF8FAFC.toInt(),
-        textSecondary = 0xFF94A3B8.toInt(),
-        strokeColor = 0xFF334155.toInt(),
+        displayName = "Studio Paper",
+        bgColor = 0xFFF3F0E8.toInt(),
+        panelTop = 0xFFFAF8F2.toInt(),
+        panelBottom = 0xFFEDE8DC.toInt(),
+        stoneTop = 0xFFE7E2D5.toInt(),
+        stoneBottom = 0xFFDCD6C7.toInt(),
+        primaryAccent = 0xFF1F2937.toInt(),
+        secondaryAccent = 0xFF6B7280.toInt(),
+        textPrimary = 0xFF141416.toInt(),
+        textSecondary = 0xFF5D5952.toInt(),
+        strokeColor = 0xFFD5CFC2.toInt(),
     ),
     EMERALD_JADE(
-        displayName = "Emerald Jade",
-        bgColor = 0xFF060C0A.toInt(),
-        panelTop = 0xFF0F1B17.toInt(),
-        panelBottom = 0xFF0A1411.toInt(),
-        stoneTop = 0xFF172C25.toInt(),
-        stoneBottom = 0xFF0D1B17.toInt(),
-        primaryAccent = 0xFF10B981.toInt(),
-        secondaryAccent = 0xFF2DD4BF.toInt(),
-        textPrimary = 0xFFFFFFFF.toInt(),
-        textSecondary = 0xFF94B0A7.toInt(),
-        strokeColor = 0xFF204237.toInt(),
+        displayName = "Pine Studio",
+        bgColor = 0xFF09120F.toInt(),
+        panelTop = 0xFF101D18.toInt(),
+        panelBottom = 0xFF0A1310.toInt(),
+        stoneTop = 0xFF182C25.toInt(),
+        stoneBottom = 0xFF0C1814.toInt(),
+        primaryAccent = 0xFF42C095.toInt(),
+        secondaryAccent = 0xFF2F8E72.toInt(),
+        textPrimary = 0xFFF0F5F2.toInt(),
+        textSecondary = 0xFF8AA49A.toInt(),
+        strokeColor = 0xFF1F382F.toInt(),
     ),
 }
 
@@ -890,181 +892,502 @@ object TelemetryCardRenderer {
         heroArtwork: Bitmap? = null,
         heroArtworkCircular: Boolean = false,
         spotlightItems: List<PosterSpotlightItem> = emptyList(),
+        context: Context? = null,
     ): Bitmap = withContext(Dispatchers.Default) {
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, CARD_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
+        val isLight = theme == MilestoneStoneTheme.FROSTED_MARBLE
+        val heavyFace = context?.let { runCatching { ResourcesCompat.getFont(it, R.font.sf_pro_display_heavy) }.getOrNull() }
+            ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val semiboldFace = context?.let { runCatching { ResourcesCompat.getFont(it, R.font.sf_pro_display_semibold) }.getOrNull() }
+            ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val regularFace = context?.let { runCatching { ResourcesCompat.getFont(it, R.font.sf_pro_display_regular) }.getOrNull() }
+            ?: Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+
+        val inkPrimary = theme.textPrimary
+        val inkMuted = theme.textSecondary
+        val hairlineColor = if (isLight) withAlpha(theme.textPrimary, 36) else withAlpha(0xFFFFFFFF.toInt(), 36)
+        val accentInk = theme.primaryAccent
+
+        // 1. Clean editorial full-bleed base (+ soft blurred artwork wash when cover art is available)
         canvas.drawColor(theme.bgColor)
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        glowPaint.shader = RadialGradient(
-            CARD_WIDTH * 0.82f,
-            CARD_HEIGHT * 0.14f,
-            560f,
-            intArrayOf(withAlpha(theme.primaryAccent, 68), withAlpha(theme.primaryAccent, 18), 0x00000000),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(CARD_WIDTH * 0.82f, CARD_HEIGHT * 0.14f, 560f, glowPaint)
-        glowPaint.shader = RadialGradient(
-            CARD_WIDTH * 0.18f,
-            CARD_HEIGHT * 0.85f,
-            560f,
-            intArrayOf(withAlpha(theme.secondaryAccent, 56), withAlpha(theme.secondaryAccent, 14), 0x00000000),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(CARD_WIDTH * 0.18f, CARD_HEIGHT * 0.85f, 560f, glowPaint)
-        glowPaint.shader = null
+        if (heroArtwork != null) {
+            drawBlurredBackdrop(canvas, heroArtwork, theme.bgColor, isLight)
+        } else {
+            // Whisper-quiet editorial tonal gradient (zero loud corner glow blobs!)
+            canvas.drawRect(
+                0f,
+                0f,
+                CARD_WIDTH.toFloat(),
+                CARD_HEIGHT.toFloat(),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        CARD_HEIGHT.toFloat(),
+                        theme.panelTop,
+                        theme.bgColor,
+                        Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+        }
 
-        val margin = 48f
-        val panelRect = RectF(margin, margin, CARD_WIDTH - margin, CARD_HEIGHT - margin)
-        canvas.drawRoundRect(
-            panelRect,
-            48f,
-            48f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, panelRect.top, 0f, panelRect.bottom, theme.panelTop, theme.panelBottom, Shader.TileMode.CLAMP)
-                style = Paint.Style.FILL
-            },
-        )
-        canvas.drawRoundRect(
-            panelRect,
-            48f,
-            48f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.strokeColor
-                style = Paint.Style.STROKE
-                strokeWidth = 3f
-            },
-        )
+        val padX = 76f
+        val contentRight = CARD_WIDTH - padX
+        val contentWidth = contentRight - padX
+        var y = 84f
 
-        val contentLeft = margin + 48f
-        val contentRight = CARD_WIDTH - margin - 48f
-        var y = margin + 68f
-
-        canvas.drawCircle(contentLeft + 9f, y, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.primaryAccent })
+        // 2. Minimal magazine masthead + single hairline rule (no boxed outer frame!)
         canvas.drawText(
-            eyebrow.uppercase(Locale.US),
-            contentLeft + 28f,
-            y + 7f,
+            cleanPosterEyebrow(eyebrow),
+            padX,
+            y,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.primaryAccent
-                textSize = 22f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                letterSpacing = 0.08f
+                color = inkMuted
+                textSize = 21f
+                typeface = semiboldFace
+                letterSpacing = 0.14f
             },
         )
         canvas.drawText(
             topRightTag.uppercase(Locale.US),
             contentRight,
-            y + 7f,
+            y,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.textSecondary
+                color = accentInk
                 textSize = 21f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = semiboldFace
+                letterSpacing = 0.10f
                 textAlign = Paint.Align.RIGHT
             },
         )
-
-        y += 32f
+        y += 28f
         canvas.drawLine(
-            contentLeft,
+            padX,
             y,
             contentRight,
             y,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.strokeColor; strokeWidth = 2f },
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.8f },
         )
 
         val hasSpotlight = spotlightItems.isNotEmpty()
-        y += if (hasSpotlight) 28f else 38f
-        val stoneHeight = if (hasSpotlight) 348f else 420f
-        val stoneWidth = contentRight - contentLeft
-        drawPersonalMilestoneMonolith(
-            canvas = canvas,
-            bounds = RectF(contentLeft, y, contentLeft + stoneWidth, y + stoneHeight),
-            theme = theme,
-            numberText = numberText,
-            labelText = labelText.uppercase(Locale.US),
-            subtitleText = subtitleText,
-            heroArtwork = heroArtwork,
-            heroArtworkCircular = heroArtworkCircular,
-        )
+        val hasHeroArt = heroArtwork != null
 
-        y += stoneHeight + (if (hasSpotlight) 22f else 34f)
-        if (hasSpotlight) {
-            val visibleSpotlights = spotlightItems.take(2)
-            val sGap = 20f
-            val sWidth = (stoneWidth - sGap * (visibleSpotlights.size - 1)) / visibleSpotlights.size
-            val sHeight = 166f
-            visibleSpotlights.forEachIndexed { idx, spot ->
-                val sLeft = contentLeft + idx * (sWidth + sGap)
-                drawSpotlightCard(
+        // 3. Hero composition — real editorial poster focus!
+        if (hasHeroArt) {
+            val artSize = if (hasSpotlight) 356f else 420f
+            val artTop = y + (if (hasSpotlight) 42f else 56f)
+            val artLeft = (CARD_WIDTH - artSize) / 2f
+            val artRect = RectF(artLeft, artTop, artLeft + artSize, artTop + artSize)
+
+            // Soft natural contact drop shadow behind sleeve / portrait
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = withAlpha(0xFF000000.toInt(), if (isLight) 42 else 110)
+            }
+            if (heroArtworkCircular) {
+                canvas.drawCircle(artRect.centerX(), artRect.centerY() + 18f, artSize / 2f - 4f, shadowPaint)
+            } else {
+                val sr = RectF(artRect.left + 8f, artRect.top + 18f, artRect.right - 8f, artRect.bottom + 18f)
+                canvas.drawRoundRect(sr, 28f, 28f, shadowPaint)
+            }
+
+            drawBitmapArtwork(
+                canvas = canvas,
+                bitmap = heroArtwork!!,
+                rect = artRect,
+                cornerRadius = 24f,
+                circular = heroArtworkCircular,
+                strokeColor = hairlineColor,
+                strokeWidth = 2f,
+            )
+
+            // Bold centered editorial stat directly beneath the artwork
+            val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                typeface = heavyFace
+                textAlign = Paint.Align.CENTER
+                letterSpacing = -0.02f
+            }
+            y = artRect.bottom + (if (hasSpotlight) 98f else 118f)
+            drawFittedCenteredText(
+                canvas = canvas,
+                text = numberText,
+                cx = CARD_WIDTH / 2f,
+                baselineY = y,
+                maxWidth = contentWidth,
+                startSize = if (hasSpotlight) 108f else 128f,
+                minSize = 48f,
+                paint = numPaint,
+            )
+
+            y += 46f
+            drawFittedCenteredText(
+                canvas = canvas,
+                text = labelText.uppercase(Locale.US),
+                cx = CARD_WIDTH / 2f,
+                baselineY = y,
+                maxWidth = contentWidth,
+                startSize = 26f,
+                minSize = 18f,
+                paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentInk
+                    typeface = semiboldFace
+                    letterSpacing = 0.14f
+                    textAlign = Paint.Align.CENTER
+                },
+            )
+
+            if (subtitleText.isNotBlank()) {
+                y += 36f
+                drawFittedCenteredText(
                     canvas = canvas,
-                    rect = RectF(sLeft, y, sLeft + sWidth, y + sHeight),
-                    theme = theme,
-                    item = spot,
+                    text = subtitleText,
+                    cx = CARD_WIDTH / 2f,
+                    baselineY = y,
+                    maxWidth = contentWidth - 40f,
+                    startSize = 23f,
+                    minSize = 16f,
+                    paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = inkMuted
+                        typeface = regularFace
+                        textAlign = Paint.Align.CENTER
+                    },
                 )
             }
-            y += sHeight + 22f
+        } else {
+            // Pure Swiss editorial typography poster (no box, huge bold headline, generous whitespace)
+            y += 96f
+            canvas.drawRect(
+                padX,
+                y,
+                padX + 64f,
+                y + 5f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentInk },
+            )
+            y += 126f
+            val headlineLines = wrapTwoLines(numberText, contentWidth, heavyFace, 108f)
+            val headlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                typeface = heavyFace
+                letterSpacing = -0.03f
+            }
+            headlineLines.forEachIndexed { idx, line ->
+                if (idx > 0) y += 106f
+                drawFittedLeftText(
+                    canvas = canvas,
+                    text = line,
+                    x = padX,
+                    baselineY = y,
+                    maxWidth = contentWidth,
+                    startSize = if (headlineLines.size > 1) 96f else 118f,
+                    minSize = 52f,
+                    paint = headlinePaint,
+                )
+            }
+            y += 58f
+            val tagLines = wrapTwoLines(labelText, contentWidth - 40f, regularFace, 30f)
+            val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkMuted
+                typeface = regularFace
+            }
+            tagLines.forEachIndexed { idx, line ->
+                if (idx > 0) y += 40f
+                drawFittedLeftText(
+                    canvas = canvas,
+                    text = line,
+                    x = padX,
+                    baselineY = y,
+                    maxWidth = contentWidth - 20f,
+                    startSize = 30f,
+                    minSize = 20f,
+                    paint = tagPaint,
+                )
+            }
+            if (subtitleText.isNotBlank()) {
+                y += 44f
+                drawFittedLeftText(
+                    canvas = canvas,
+                    text = subtitleText,
+                    x = padX,
+                    baselineY = y,
+                    maxWidth = contentWidth,
+                    startSize = 22f,
+                    minSize = 16f,
+                    paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentInk
+                        typeface = semiboldFace
+                    },
+                )
+            }
         }
 
+        // 4. Optional borderless Top Singer / Top Song spotlight strip separated by hairlines
+        val footerAreaY = CARD_HEIGHT - 134f
+        if (hasSpotlight) {
+            val sTop = maxOf(y + 38f, footerAreaY - 376f)
+            canvas.drawLine(padX, sTop, contentRight, sTop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.6f })
+            val visibleSpots = spotlightItems.take(2)
+            val rowTop = sTop + 26f
+            val colW = contentWidth / visibleSpots.size
+            visibleSpots.forEachIndexed { idx, spot ->
+                val colLeft = padX + idx * colW + (if (idx > 0) 24f else 0f)
+                val colRight = padX + (idx + 1) * colW - (if (idx == 0 && visibleSpots.size > 1) 24f else 0f)
+                if (idx > 0) {
+                    val vx = padX + idx * colW
+                    canvas.drawLine(vx, rowTop + 4f, vx, rowTop + 88f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.4f })
+                }
+                val thumbSize = 84f
+                var tx = colLeft
+                if (spot.artwork != null) {
+                    val tRect = RectF(colLeft, rowTop + 4f, colLeft + thumbSize, rowTop + 4f + thumbSize)
+                    drawBitmapArtwork(
+                        canvas = canvas,
+                        bitmap = spot.artwork,
+                        rect = tRect,
+                        cornerRadius = 12f,
+                        circular = spot.circularArtwork,
+                        strokeColor = hairlineColor,
+                        strokeWidth = 1.4f,
+                    )
+                    tx = tRect.right + 18f
+                }
+                val maxW = (colRight - tx).coerceAtLeast(80f)
+                canvas.drawText(
+                    spot.eyebrow.uppercase(Locale.US),
+                    tx,
+                    rowTop + 22f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = inkMuted
+                        textSize = 15f
+                        typeface = semiboldFace
+                        letterSpacing = 0.12f
+                    },
+                )
+                drawFittedLeftText(
+                    canvas = canvas,
+                    text = spot.title,
+                    x = tx,
+                    baselineY = rowTop + 54f,
+                    maxWidth = maxW,
+                    startSize = 25f,
+                    minSize = 17f,
+                    paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = inkPrimary
+                        typeface = heavyFace
+                    },
+                )
+                drawFittedLeftText(
+                    canvas = canvas,
+                    text = spot.subtitle,
+                    x = tx,
+                    baselineY = rowTop + 82f,
+                    maxWidth = maxW,
+                    startSize = 18f,
+                    minSize = 14f,
+                    paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = inkMuted
+                        typeface = regularFace
+                    },
+                )
+            }
+            y = rowTop + 108f
+        }
+
+        // 5. Borderless editorial hairline stats grid (NO rounded bento boxes!)
         val visibleTiles = tiles.take(4)
         if (visibleTiles.isNotEmpty()) {
-            val cols = minOf(2, visibleTiles.size)
-            val gap = if (hasSpotlight) 18f else 22f
-            val tileW = (stoneWidth - gap * (cols - 1)) / cols
-            val tileH = if (hasSpotlight) 162f else 196f
+            val gridTop = if (hasSpotlight) y + 18f else maxOf(y + 62f, footerAreaY - 280f)
             val rows = visibleTiles.chunked(2)
+            val rowH = if (hasSpotlight) 118f else 132f
+            canvas.drawLine(padX, gridTop, contentRight, gridTop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.6f })
+            val colW = contentWidth / 2f
             rows.forEachIndexed { rIdx, pair ->
-                val rowTop = y + rIdx * (tileH + gap)
+                val rTop = gridTop + rIdx * rowH
+                if (rIdx > 0) {
+                    canvas.drawLine(padX, rTop, contentRight, rTop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.4f })
+                }
                 pair.forEachIndexed { cIdx, (tLabel, tVal, tCap) ->
-                    val left = contentLeft + cIdx * (tileW + gap)
-                    drawStatCell(
-                        canvas = canvas,
-                        rect = RectF(left, rowTop, left + tileW, rowTop + tileH),
-                        theme = theme,
-                        label = tLabel.uppercase(Locale.US),
-                        value = fitShortText(tVal, 14),
-                        caption = fitShortText(tCap, 28),
+                    val cellLeft = padX + cIdx * colW + (if (cIdx > 0) 28f else 0f)
+                    val maxW = colW - 36f
+                    if (cIdx > 0) {
+                        val vx = padX + colW
+                        canvas.drawLine(vx, rTop + 18f, vx, rTop + rowH - 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.4f })
+                    }
+                    canvas.drawText(
+                        tLabel.uppercase(Locale.US),
+                        cellLeft,
+                        rTop + 36f,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = inkMuted
+                            textSize = 15f
+                            typeface = semiboldFace
+                            letterSpacing = 0.12f
+                        },
                     )
+                    drawFittedLeftText(
+                        canvas = canvas,
+                        text = tVal,
+                        x = cellLeft,
+                        baselineY = rTop + 80f,
+                        maxWidth = maxW,
+                        startSize = if (hasSpotlight) 38f else 44f,
+                        minSize = 22f,
+                        paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = inkPrimary
+                            typeface = heavyFace
+                            letterSpacing = -0.02f
+                        },
+                    )
+                    if (tCap.isNotBlank()) {
+                        drawFittedLeftText(
+                            canvas = canvas,
+                            text = tCap,
+                            x = cellLeft,
+                            baselineY = rTop + (if (hasSpotlight) 104f else 110f),
+                            maxWidth = maxW,
+                            startSize = 17f,
+                            minSize = 13f,
+                            paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = inkMuted
+                                typeface = regularFace
+                            },
+                        )
+                    }
                 }
             }
         }
 
+        // 6. Clean editorial footer (no telemetry / github URL clutter!)
         val currentDate = SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date())
-        val footerY = panelRect.bottom - 52f
-        canvas.drawText(
-            footerTitle,
-            contentLeft,
-            footerY,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.textPrimary
-                textSize = 23f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        canvas.drawLine(padX, footerAreaY, contentRight, footerAreaY, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hairlineColor; strokeWidth = 1.6f })
+        drawFittedLeftText(
+            canvas = canvas,
+            text = footerTitle,
+            x = padX,
+            baselineY = footerAreaY + 42f,
+            maxWidth = contentWidth - 220f,
+            startSize = 22f,
+            minSize = 16f,
+            paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                typeface = semiboldFace
             },
         )
         canvas.drawText(
-            "github.com/likhith3035/Auramusic · $currentDate",
-            contentLeft,
-            footerY + 28f,
+            currentDate,
+            padX,
+            footerAreaY + 70f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.textSecondary
-                textSize = 19f
-            },
-        )
-        canvas.drawText(
-            footerRightTag.uppercase(Locale.US),
-            contentRight,
-            footerY + 28f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.primaryAccent
+                color = inkMuted
                 textSize = 18f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = regularFace
+            },
+        )
+        canvas.drawText(
+            "AuraMusic",
+            contentRight,
+            footerAreaY + 42f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = 25f
+                typeface = heavyFace
+                textAlign = Paint.Align.RIGHT
+                letterSpacing = -0.02f
+            },
+        )
+        canvas.drawText(
+            cleanFooterTag(footerRightTag),
+            contentRight,
+            footerAreaY + 70f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkMuted
+                textSize = 16f
+                typeface = semiboldFace
+                letterSpacing = 0.12f
                 textAlign = Paint.Align.RIGHT
             },
         )
 
         bitmap
+    }
+
+    private fun cleanPosterEyebrow(raw: String): String =
+        raw.replace("AURAMUSIC · PERSONAL MILESTONE", "YOUR REPLAY")
+            .replace("PERSONAL MILESTONE", "YOUR REPLAY")
+            .uppercase(Locale.US)
+
+    private fun cleanFooterTag(raw: String): String =
+        raw.replace("PERSONAL STONE", "LISTENER REPLAY")
+            .replace("VERIFIED TELEMETRY", "AURAMUSIC")
+            .uppercase(Locale.US)
+
+    private fun drawBlurredBackdrop(
+        canvas: Canvas,
+        source: Bitmap,
+        baseColor: Int,
+        isLight: Boolean,
+    ) {
+        // Fast low-res upscale gives a silky Apple-Music-style ambient color wash with zero lag
+        val tinyW = 24
+        val tinyH = 30
+        val tiny = Bitmap.createScaledBitmap(source, tinyW, tinyH, true)
+        val fullRect = RectF(0f, 0f, CARD_WIDTH.toFloat(), CARD_HEIGHT.toFloat())
+        canvas.drawBitmap(
+            tiny,
+            null,
+            fullRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = if (isLight) 42 else 115
+            },
+        )
+        tiny.recycle()
+        // Smooth editorial scrim keeping typography crisp & legible over any cover art
+        val scrimTop = if (isLight) withAlpha(baseColor, 185) else withAlpha(baseColor, 145)
+        val scrimMid = if (isLight) withAlpha(baseColor, 215) else withAlpha(baseColor, 188)
+        val scrimBot = if (isLight) withAlpha(baseColor, 248) else withAlpha(baseColor, 238)
+        canvas.drawRect(
+            fullRect,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f,
+                    0f,
+                    0f,
+                    CARD_HEIGHT.toFloat(),
+                    intArrayOf(scrimTop, scrimMid, scrimBot),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            },
+        )
+    }
+
+    private fun wrapTwoLines(
+        text: String,
+        maxWidth: Float,
+        face: Typeface,
+        size: Float,
+    ): List<String> {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            textSize = size
+        }
+        if (paint.measureText(text) <= maxWidth) return listOf(text)
+        val words = text.trim().split(Regex("\\s+"))
+        if (words.size <= 1) return listOf(text)
+        val first = StringBuilder()
+        var splitAt = 0
+        for (i in words.indices) {
+            val candidate = if (first.isEmpty()) words[i] else "$first ${words[i]}"
+            if (first.isNotEmpty() && paint.measureText(candidate) > maxWidth) break
+            first.clear()
+            first.append(candidate)
+            splitAt = i + 1
+        }
+        if (splitAt == 0 || splitAt >= words.size) return listOf(text)
+        return listOf(first.toString(), words.subList(splitAt, words.size).joinToString(" "))
     }
 
     private fun drawPersonalMilestoneMonolith(
