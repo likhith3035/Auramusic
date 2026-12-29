@@ -903,7 +903,8 @@ class MainActivity : AppCompatActivity() {
 
         AuraAppShortcuts.registerDynamicShortcuts(this)
 
-        RemoteAnnouncementsManager.fetchOnStartup(this)
+        // Remote announcement popups deferred for v3.6.0 (re-enable in v3.7.0)
+        // RemoteAnnouncementsManager.fetchOnStartup(this)
 
         NewReleaseNotificationHelper.ensureChannel(this)
 

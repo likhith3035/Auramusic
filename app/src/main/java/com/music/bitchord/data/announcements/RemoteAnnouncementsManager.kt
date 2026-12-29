@@ -26,7 +26,7 @@ object RemoteAnnouncementsManager {
 
     const val MAX_DAILY_POPUPS = 2
 
-    private const val DEFAULT_LOCAL_URL = "http://192.168.1.21:4173/api/announcements"
+    private const val DEFAULT_LOCAL_URL = "http://127.0.0.1:4173/api/announcements"
     private const val DEFAULT_PROD_URL = "https://auramusic-web-psi.vercel.app/api/announcements"
 
     private const val CONNECT_TIMEOUT_MS = 2200

@@ -112,28 +112,6 @@
       "targetMaxVersion": ""
     },
     {
-      "id": "card_my4q2jcq",
-      "enabled": false,
-      "type": "greeting",
-      "priority": 100,
-      "startAt": "",
-      "endAt": "",
-      "badge": "Warm Wishes",
-      "title": "Hello AuraMusic Family",
-      "subtitle": "From Likhith",
-      "message": "Write your message here...",
-      "signature": "With love, Likhith",
-      "accentColor": "#5CE1E6",
-      "secondaryColor": "#9B6BFF",
-      "imageUrl": "",
-      "ctaLabel": "Got it",
-      "ctaUrl": "",
-      "dismissible": true,
-      "showOnce": true,
-      "targetMinVersion": "",
-      "targetMaxVersion": ""
-    },
-    {
       "id": "new_year_2027",
       "enabled": false,
       "type": "greeting",

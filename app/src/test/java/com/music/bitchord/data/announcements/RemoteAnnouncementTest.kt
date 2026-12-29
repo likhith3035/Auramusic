@@ -99,8 +99,8 @@ class RemoteAnnouncementTest {
             RemoteAnnouncementParser.resolveColorStops("#5CE1E6", "", "#9B6BFF", "#FFFFFF"),
         )
         assertEquals(
-            "http://192.168.1.21:4173/cards/ny.png",
-            RemoteAnnouncementParser.resolveImageUrl("/cards/ny.png", "http://192.168.1.21:4173/api/announcements"),
+            "http://127.0.0.1:4173/cards/ny.png",
+            RemoteAnnouncementParser.resolveImageUrl("/cards/ny.png", "http://127.0.0.1:4173/api/announcements"),
         )
     }
 }

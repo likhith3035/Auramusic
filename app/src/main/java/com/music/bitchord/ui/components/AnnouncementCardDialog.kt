@@ -455,10 +455,13 @@ fun AnnouncementCardDialog(
                                 .clickable {
                                     if (card.ctaUrl.isNotBlank()) {
                                         runCatching {
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(card.ctaUrl)).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            val uri = Uri.parse(card.ctaUrl.trim())
+                                            if (uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+                                                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(intent)
                                             }
-                                            context.startActivity(intent)
                                         }
                                     }
                                     if (card.dismissible) onDismiss()

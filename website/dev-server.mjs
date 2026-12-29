@@ -223,7 +223,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/admin' || pathname === '/admin/') {
-    const adminHtml = path.join(PUBLIC_DIR, 'admin', 'index.html');
+    const adminHtml = path.join(__dirname, 'local-admin', 'index.html');
     if (fs.existsSync(adminHtml)) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.statusCode = 200;

@@ -285,6 +285,7 @@ function renderHero(releases, isHome) {
       <div class="hero-actions">
         <a href="#downloads" class="btn btn-primary">Download ${escapeHtml(latest.version)}</a>
         <a href="#features" class="btn btn-secondary">Explore Features</a>
+        <a href="/new-year-2027" id="ny2027-btn" class="btn btn-ny2027" hidden>New Year 2027 &rarr;</a>
       </div>
       <div class="hero-metrics mono">
         <span>${escapeHtml(totalDownloads)} DOWNLOADS</span>
@@ -767,6 +768,16 @@ export function renderDocument({ model, releases }) {
     }
     .hero-desc { color: var(--muted); font-size: 17px; max-width: 500px; margin-bottom: 26px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    .btn-ny2027 {
+      border: 1px solid rgba(245, 182, 66, 0.45);
+      background: linear-gradient(135deg, rgba(245, 182, 66, 0.16), rgba(245, 158, 11, 0.08));
+      color: #fde68a;
+    }
+    .btn-ny2027:hover {
+      border-color: rgba(253, 230, 138, 0.78);
+      background: linear-gradient(135deg, rgba(245, 182, 66, 0.28), rgba(245, 158, 11, 0.16));
+      color: #fffbeb;
+    }
     .hero-metrics { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; color: var(--dim); letter-spacing: 0.08em; }
     .hero-metrics span { padding-left: 10px; border-left: 1px solid var(--line-strong); }
     .hero-metrics span:first-child { padding-left: 0; border-left: 0; }
@@ -1303,6 +1314,22 @@ export function renderDocument({ model, releases }) {
       * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
     }
   </style>
+  ${isHome ? `<script>
+    (function () {
+      try {
+        var ua = navigator.userAgent || '';
+        if (/bot|crawl|spider|slurp|mediapartners|facebookexternalhit|twitterbot|whatsapp|telegram|discord|lighthouse|headless/i.test(ua)) return;
+        if (window.location.search.indexOf('home=1') !== -1 || window.location.hash) return;
+        var d = new Date();
+        if (d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() === 1) {
+          if (localStorage.getItem('aura_ny2027_seen') !== '1') {
+            localStorage.setItem('aura_ny2027_seen', '1');
+            window.location.replace('/new-year-2027');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>` : ''}
 </head>
 <body>
   <header class="topbar">
@@ -1483,6 +1510,22 @@ export function renderDocument({ model, releases }) {
           requestAnimationFrame(drawWave);
         }
         requestAnimationFrame(drawWave);
+      }
+      var nyBtn = document.getElementById('ny2027-btn');
+      if (nyBtn) {
+        var now = new Date();
+        var yy = now.getFullYear(), mm = now.getMonth(), dd = now.getDate();
+        var showNy = (yy === 2026 && mm === 11 && dd >= 29) || (yy === 2027 && mm === 0 && dd <= 2);
+        if (showNy) {
+          if (yy === 2026 && mm === 11 && dd === 31) {
+            nyBtn.textContent = 'Advance Happy New Year 2027 \u2192';
+          } else if (yy === 2027 && mm === 0) {
+            nyBtn.textContent = 'Happy New Year 2027 \u2192';
+          } else {
+            nyBtn.textContent = 'New Year 2027 Wishes \u2192';
+          }
+          nyBtn.hidden = false;
+        }
       }
     })();
   </script>

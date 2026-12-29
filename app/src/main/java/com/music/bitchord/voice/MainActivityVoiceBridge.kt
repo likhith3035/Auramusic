@@ -1330,7 +1330,7 @@ private fun dispatchVoiceCommand(
             }
         }
         VoiceCommand.ShowVoiceHelp -> {
-            finish("Try: play song, skip 30 seconds, jump to 80%, queue open, translate lyrics, crossfade 6 seconds, audio only, share song, or quit app")
+            finish("Try: play song, what's up next, song details, play this artist, skip 30 seconds, bass boost, slowed and reverb, nightcore, high quality, save queue, create playlist, delete download, translate lyrics, share song, or quit app")
         }
         is VoiceCommand.AdjustVolume -> {
             // Destroy SpeechRecognizer immediately (releases Google SODA) and resume player before calling AudioManager.
