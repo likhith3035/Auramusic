@@ -222,6 +222,7 @@ android {
              * `benchmark` build type below before it ships.
              */
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -254,7 +255,9 @@ android {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
         jniLibs {
-            keepDebugSymbols += "**/*.so"
+            // Strip DWARF debug info from packaged release .so files (saves ~18 MB/ABI);
+            // debug builds stay unstripped automatically for local native debugging.
+            keepDebugSymbols.clear()
         }
     }
     buildFeatures {
