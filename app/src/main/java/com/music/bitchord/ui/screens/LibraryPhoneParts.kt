@@ -262,13 +262,8 @@ private fun LibraryMilestonesSpotlightCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val borderBrush = Brush.horizontalGradient(
-        listOf(
-            Color(0xFFF5C451).copy(alpha = 0.55f),
-            Color(0xFF10B981).copy(alpha = 0.42f),
-            Color(0xFF38BDF8).copy(alpha = 0.45f),
-        ),
-    )
+    val scheme = MaterialTheme.colorScheme
+    val hairline = scheme.outline.copy(alpha = 0.26f)
     val topSingers = summary.artists.take(3)
     val topSongs = summary.songs.take(3)
     val milestonePlaysTier = listOf(1000, 500, 250, 100, 50, 10).firstOrNull { summary.totalPlays >= it }
@@ -278,20 +273,20 @@ private fun LibraryMilestonesSpotlightCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
-        border = BorderStroke(1.1.dp, borderBrush),
+            .clip(RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp),
+        color = scheme.surfaceContainerLow,
+        border = BorderStroke(0.8.dp, hairline),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 14.dp),
+                .padding(vertical = 12.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -304,28 +299,28 @@ private fun LibraryMilestonesSpotlightCard(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFF5C451).copy(alpha = 0.16f)),
+                            .background(scheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = Color(0xFFF5C451),
-                            modifier = Modifier.size(16.dp),
+                            tint = scheme.primary,
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                     Column {
                         Text(
                             text = stringResource(R.string.milestones_title),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
                         )
                         Text(
                             text = "${summary.localizedLabel(context)} · $badgeText",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -333,13 +328,13 @@ private fun LibraryMilestonesSpotlightCard(
                 if (!summary.isEmpty) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (onShareMilestones != null) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                color = scheme.surfaceContainerHigh,
+                                border = BorderStroke(0.6.dp, hairline),
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clip(CircleShape)
@@ -350,14 +345,14 @@ private fun LibraryMilestonesSpotlightCard(
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(14.dp),
                                             strokeWidth = 2.dp,
-                                            color = Color(0xFFF5C451),
+                                            color = scheme.primary,
                                         )
                                     } else {
                                         Icon(
                                             imageVector = Icons.Rounded.IosShare,
                                             contentDescription = stringResource(R.string.milestones_share_stone),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(15.dp),
+                                            tint = scheme.onSurface,
+                                            modifier = Modifier.size(14.dp),
                                         )
                                     }
                                 }
@@ -366,26 +361,26 @@ private fun LibraryMilestonesSpotlightCard(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFFF5C451).copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, Color(0xFFF5C451).copy(alpha = 0.45f)),
+                            color = scheme.surfaceContainerHigh,
+                            border = BorderStroke(0.6.dp, hairline),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .clickable { onOpenMilestones(null) },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = stringResource(R.string.milestones_view_stones),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFF5C451),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurface,
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
                                     contentDescription = null,
-                                    tint = Color(0xFFF5C451),
+                                    tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(15.dp),
                                 )
                             }
@@ -394,24 +389,23 @@ private fun LibraryMilestonesSpotlightCard(
                 }
             }
 
-            // Compact period switcher pills (Today / This Month / This Year / All Time)
-            Spacer(Modifier.height(10.dp))
+            // Clean monochrome period switcher pills (full light/dark contrast)
+            Spacer(Modifier.height(9.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ReplayPeriod.entries.forEach { period ->
                     val active = period == selectedPeriod
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (active) Color(0xFFF5C451).copy(alpha = 0.22f)
-                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        color = if (active) scheme.onSurface else scheme.surfaceContainer,
                         border = BorderStroke(
-                            1.dp,
-                            if (active) Color(0xFFF5C451) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            0.6.dp,
+                            if (active) scheme.onSurface else scheme.outline.copy(alpha = 0.22f),
                         ),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -422,7 +416,7 @@ private fun LibraryMilestonesSpotlightCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 11.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) Color(0xFFF5C451) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) scheme.surface else scheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -430,29 +424,30 @@ private fun LibraryMilestonesSpotlightCard(
             }
 
             if (summary.isEmpty) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.voice_nav_no_milestones),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp),
                 )
             }
 
             if (topSingers.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.milestones_top_singers_heading),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
+                    letterSpacing = 0.8.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp),
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(topSingers, key = { idx, item -> "singer_${idx}_${item.title}" }) { index, artist ->
                         MilestoneSingerMiniCard(
@@ -465,19 +460,20 @@ private fun LibraryMilestonesSpotlightCard(
             }
 
             if (topSongs.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.milestones_top_songs_heading),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
+                    letterSpacing = 0.8.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp),
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(topSongs, key = { idx, item -> "song_${idx}_${item.song.videoId}" }) { index, ranked ->
                         MilestoneSongMiniCard(
@@ -498,29 +494,30 @@ private fun MilestoneSingerMiniCard(
     artist: RankedEntry,
     onClick: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(14.dp),
+        color = scheme.surfaceContainer,
         border = BorderStroke(
-            1.dp,
-            if (rank == 1) Color(0xFFF5C451).copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            0.6.dp,
+            if (rank == 1) scheme.primary.copy(alpha = 0.45f) else scheme.outline.copy(alpha = 0.20f),
         ),
         modifier = Modifier
-            .width(172.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(162.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Box(modifier = Modifier.size(46.dp)) {
+            Box(modifier = Modifier.size(42.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        .background(scheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (!artist.artworkUrl.isNullOrBlank()) {
@@ -536,8 +533,8 @@ private fun MilestoneSingerMiniCard(
                         Icon(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -545,14 +542,14 @@ private fun MilestoneSingerMiniCard(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .clip(RoundedCornerShape(50))
-                        .background(if (rank == 1) Color(0xFFF5C451) else MaterialTheme.colorScheme.secondaryContainer)
+                        .background(if (rank == 1) scheme.primary else scheme.surfaceContainerHighest)
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = "#$rank",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (rank == 1) Color.Black else MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = if (rank == 1) scheme.onPrimary else scheme.onSurfaceVariant,
                     )
                 }
             }
@@ -560,12 +557,12 @@ private fun MilestoneSingerMiniCard(
                 Text(
                     text = artist.title,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = stringResource(
                         R.string.milestones_plays_min,
@@ -574,7 +571,7 @@ private fun MilestoneSingerMiniCard(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -589,28 +586,29 @@ private fun MilestoneSongMiniCard(
     ranked: RankedSong,
     onClick: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(14.dp),
+        color = scheme.surfaceContainer,
         border = BorderStroke(
-            1.dp,
-            if (rank == 1) Color(0xFF38BDF8).copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            0.6.dp,
+            if (rank == 1) scheme.primary.copy(alpha = 0.45f) else scheme.outline.copy(alpha = 0.20f),
         ),
         modifier = Modifier
-            .width(196.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(186.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(scheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!ranked.song.thumbnailUrl.isNullOrBlank()) {
@@ -619,68 +617,69 @@ private fun MilestoneSongMiniCard(
                         contentDescription = ranked.song.title,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(22.dp),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
+                        .background(Color.Black.copy(alpha = 0.56f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF38BDF8).copy(alpha = 0.18f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            text = "${ranked.plays}x",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF38BDF8),
-                        )
-                    }
-                    Text(
-                        text = ranked.song.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = ranked.song.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = ranked.song.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(1.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "${ranked.plays}x",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (rank == 1) scheme.primary else scheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = ranked.song.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
