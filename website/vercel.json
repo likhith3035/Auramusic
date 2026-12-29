@@ -26,6 +26,14 @@
       "destination": "/api/page?kind=invite&code=:code"
     },
     {
+      "source": "/new-year-2027",
+      "destination": "/new-year-2027/index.html"
+    },
+    {
+      "source": "/wishes",
+      "destination": "/new-year-2027/index.html"
+    },
+    {
       "source": "/",
       "destination": "/api/page?kind=home"
     }
