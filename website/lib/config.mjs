@@ -3,7 +3,7 @@ export const BRAND = {
   byline: 'by Likhith',
   tagline: 'Dual-deck studio mixing, synchronized rooms, USB DAC clarity, and offline lyrics in one obsidian shell.',
   logo: '/logo.png',
-  versionFallback: 'v3.5.0',
+  versionFallback: 'v3.6.0',
   githubRepo: 'likhith3035/Auramusic',
   githubReleasesUrl: 'https://github.com/likhith3035/Auramusic/releases',
   renderOrigin: process.env.AURA_JAM_SERVER || 'https://auramusic-kjov.onrender.com',
