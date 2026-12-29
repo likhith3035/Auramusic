@@ -584,6 +584,9 @@ import com.music.bitchord.ui.components.LyricsSourcesDialog
 
 import com.music.bitchord.ui.components.ServerEditorHost
 
+import com.music.bitchord.data.announcements.RemoteAnnouncementsManager
+import com.music.bitchord.ui.components.AnnouncementCardDialog
+import com.music.bitchord.ui.components.RemoteMaintenanceBannerStrip
 import com.music.bitchord.ui.components.UpdateAvailableDialog
 
 import com.music.bitchord.ui.components.WebDavConflictAlert
@@ -797,6 +800,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        fun finishApp() {
+            val act = instance?.get() ?: return
+            act.runOnUiThread {
+                runCatching { act.finishAndRemoveTask() }
+            }
+        }
+
+        fun activeActivity(): MainActivity? = instance?.get()
+
         fun getScreenBrightness(): Float {
             val act = instance?.get() ?: return 0.5f
             val b = act.window.attributes.screenBrightness
@@ -867,6 +879,7 @@ class MainActivity : AppCompatActivity() {
 
         super.onCreate(savedInstanceState)
         instance = java.lang.ref.WeakReference(this)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
 
         enableEdgeToEdge()
 
@@ -889,6 +902,8 @@ class MainActivity : AppCompatActivity() {
         AuraAppShortcuts.consume(intent)
 
         AuraAppShortcuts.registerDynamicShortcuts(this)
+
+        RemoteAnnouncementsManager.fetchOnStartup(this)
 
         NewReleaseNotificationHelper.ensureChannel(this)
 
@@ -977,6 +992,29 @@ class MainActivity : AppCompatActivity() {
             ) {
 
             BitChordTheme(darkTheme = darkTheme, nothingOs = nothingOs) {
+
+                val activeAnnouncement by RemoteAnnouncementsManager.activeAnnouncement.collectAsStateWithLifecycle()
+                activeAnnouncement?.let { card ->
+                    AnnouncementCardDialog(
+                        card = card,
+                        onDismiss = { RemoteAnnouncementsManager.dismissCurrent(markAsSeen = true) },
+                    )
+                }
+
+                val remoteControls by RemoteAnnouncementsManager.controls.collectAsStateWithLifecycle()
+                val bannerDismissed by RemoteAnnouncementsManager.bannerDismissed.collectAsStateWithLifecycle()
+                if (remoteControls.maintenanceBanner.enabled &&
+                    remoteControls.maintenanceBanner.message.isNotBlank() &&
+                    !bannerDismissed
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        RemoteMaintenanceBannerStrip(
+                            banner = remoteControls.maintenanceBanner,
+                            onDismiss = { RemoteAnnouncementsManager.dismissBanner() },
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
 
                 // The glass surfaces sample this layer, and a layer records only
 
