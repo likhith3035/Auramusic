@@ -14,6 +14,8 @@ object AndroidAppUiHost : AppUiHost {
     override fun setHomeRecentsViewType(value: LibraryViewType) = AppSettings.setHomeRecentsViewType(value)
     override val homeClockStyleIndex = AppSettings.homeClockStyleIndex
     override fun setHomeClockStyleIndex(index: Int) = AppSettings.setHomeClockStyleIndex(index)
+    override val seasonalHeaderMode = AppSettings.seasonalHeaderMode
+    override fun setSeasonalHeaderMode(mode: String) = AppSettings.setSeasonalHeaderMode(mode)
     override val pinnedPlaylists = AppSettings.pinnedPlaylists
     override val librarySort = AppSettings.librarySort
 

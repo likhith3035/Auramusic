@@ -28,6 +28,11 @@ interface AppUiHost {
 
     fun setHomeClockStyleIndex(index: Int) {}
 
+    /** Seasonal Home hero mode: "auto", "off", "new_year", "bhogi", or "sankranti". */
+    val seasonalHeaderMode: StateFlow<String> get() = DefaultSeasonalHeaderMode
+
+    fun setSeasonalHeaderMode(mode: String) {}
+
     /** Playlist browse ids pinned to the front of the Library's Playlists shelf, in pin order. */
     val pinnedPlaylists: StateFlow<List<String>>
 
@@ -76,3 +81,4 @@ object AppUi {
 val LocalPullToRefreshEnabled = staticCompositionLocalOf { true }
 
 private val DefaultClockStyleIndex = MutableStateFlow(0)
+private val DefaultSeasonalHeaderMode = MutableStateFlow("auto")

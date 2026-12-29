@@ -33,6 +33,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import com.music.bitchord.data.settings.AppIcon
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.music.bitchord.ui.home.SeasonalHeaderMode
+import com.music.bitchord.ui.home.activeSeasonalFestival
 import com.music.bitchord.ui.utils.AppIconManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -42,6 +52,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness4
@@ -248,6 +259,7 @@ fun SettingsScreen(
     val adaptiveOutputOverride by AppSettings.adaptiveOutputOverride.collectAsStateWithLifecycle()
     val bitPerfectMode by AppSettings.bitPerfectMode.collectAsStateWithLifecycle()
     val autoSeasonalIcons by AppSettings.autoSeasonalIcons.collectAsStateWithLifecycle()
+    val seasonalHeaderMode by AppSettings.seasonalHeaderMode.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -1306,6 +1318,204 @@ fun SettingsScreen(
                     },
                     badge = if (AppIconManager.currentSeasonalIcon() != null) "Active" else null,
                 )
+                val activeMode = SeasonalHeaderMode.fromKey(seasonalHeaderMode)
+                val activeFest = activeSeasonalFestival(seasonalHeaderMode)
+                var seasonalPreviewUnlocked by remember { mutableStateOf(false) }
+                var pendingSeasonalMode by remember { mutableStateOf<SeasonalHeaderMode?>(null) }
+                var seasonalPassInput by remember { mutableStateOf("") }
+                var seasonalPassError by remember { mutableStateOf(false) }
+                val visibleModes = remember(seasonalPreviewUnlocked) {
+                    if (seasonalPreviewUnlocked) SeasonalHeaderMode.entries
+                    else listOf(SeasonalHeaderMode.AUTO, SeasonalHeaderMode.OFF)
+                }
+
+                if (pendingSeasonalMode != null) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            pendingSeasonalMode = null
+                            seasonalPassInput = ""
+                            seasonalPassError = false
+                        },
+                        icon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        title = { Text("Enter Preview Passcode") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Manual festival preview is protected. Auto runs on Dec 31–Jan 2 & Jan 13–16.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = seasonalPassInput,
+                                    onValueChange = {
+                                        seasonalPassInput = it.filter(Char::isDigit).take(8)
+                                        seasonalPassError = false
+                                    },
+                                    label = { Text("Passcode") },
+                                    singleLine = true,
+                                    isError = seasonalPassError,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                )
+                                if (seasonalPassError) {
+                                    Text(
+                                        text = "Incorrect passcode",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    if (seasonalPassInput.trim() == "3035") {
+                                        seasonalPreviewUnlocked = true
+                                        val target = pendingSeasonalMode
+                                        if (target != null && target != SeasonalHeaderMode.AUTO && target != SeasonalHeaderMode.OFF) {
+                                            AppSettings.setSeasonalHeaderMode(target.key)
+                                        }
+                                        pendingSeasonalMode = null
+                                        seasonalPassInput = ""
+                                        seasonalPassError = false
+                                    } else {
+                                        seasonalPassError = true
+                                    }
+                                },
+                            ) {
+                                Text("Unlock")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    pendingSeasonalMode = null
+                                    seasonalPassInput = ""
+                                    seasonalPassError = false
+                                },
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Seasonal Home Header",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (activeFest != null) {
+                            Surface(
+                                shape = RoundedCornerShape(percent = 50),
+                                color = activeFest.accentEnd.copy(alpha = 0.20f),
+                            ) {
+                                Text(
+                                    text = activeFest.displayTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = activeFest.accentEnd,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Live animations on Home sky · Auto runs Dec 31–Jan 2 & Jan 13–16",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(visibleModes) { mode ->
+                            val selected = mode == activeMode
+                            Surface(
+                                shape = RoundedCornerShape(percent = 50),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                                    },
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .clickable { AppSettings.setSeasonalHeaderMode(mode.key) },
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                        if (!seasonalPreviewUnlocked) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(percent = 50),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .clickable { pendingSeasonalMode = SeasonalHeaderMode.NEW_YEAR },
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "Unlock festival preview",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = "Preview",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (com.music.bitchord.BuildConfig.DEBUG) {
+                    val remaining = com.music.bitchord.data.announcements.RemoteAnnouncementsManager.popupsRemainingToday(context)
+                    val maxDaily = com.music.bitchord.data.announcements.RemoteAnnouncementsManager.MAX_DAILY_POPUPS
+                    SettingsRow(
+                        icon = Icons.Rounded.Refresh,
+                        title = "Reset Seen Remote Cards",
+                        subtitle = "Debug only · $remaining of $maxDaily popups left today",
+                        onClick = {
+                            com.music.bitchord.data.announcements.RemoteAnnouncementsManager.resetSeenAndRefresh(context)
+                            android.widget.Toast.makeText(context, "Reset! $maxDaily of $maxDaily popups ready.", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
             }
             val nothingOsTitle = stringResource(R.string.nothing_os_mode)
             row(nothingOsTitle, "nothing", "glyph", "oled", "pitch black") {

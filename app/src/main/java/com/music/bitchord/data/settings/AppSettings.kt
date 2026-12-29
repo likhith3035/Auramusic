@@ -711,6 +711,7 @@ object AppSettings {
     /** Layout used by the Recents shelf on Play; compact tracks are the default. */
     val homeRecentsViewType = MutableStateFlow(LibraryViewType.LIST)
     val homeClockStyleIndex = MutableStateFlow(0)
+    val seasonalHeaderMode = MutableStateFlow("auto")
     val librarySort = MutableStateFlow(LibrarySort.DEFAULT)
 
     /**
@@ -1187,6 +1188,7 @@ object AppSettings {
         downloadedMusicViewType.value = readLibraryViewType(KEY_DOWNLOADED_MUSIC_VIEW_TYPE)
         homeRecentsViewType.value = readLibraryViewType(KEY_HOME_RECENTS_VIEW_TYPE)
         homeClockStyleIndex.value = prefs.getInt(KEY_HOME_CLOCK_STYLE_INDEX, 0).coerceAtLeast(0)
+        seasonalHeaderMode.value = prefs.getString(KEY_SEASONAL_HEADER_MODE, "auto") ?: "auto"
         librarySort.value = prefs.getString(KEY_LIBRARY_SORT, null)
             ?.let { saved -> LibrarySort.entries.firstOrNull { it.name == saved } }
             ?: LibrarySort.DEFAULT
@@ -2444,6 +2446,12 @@ object AppSettings {
         prefs.edit().putInt(KEY_HOME_CLOCK_STYLE_INDEX, normalized).apply()
     }
 
+    fun setSeasonalHeaderMode(mode: String) {
+        val normalized = mode.trim().ifBlank { "auto" }
+        seasonalHeaderMode.value = normalized
+        prefs.edit().putString(KEY_SEASONAL_HEADER_MODE, normalized).apply()
+    }
+
     fun setLocalMusicFolderUri(value: String) {
         localMusicFolderUri.value = value
         prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, value).apply()
@@ -2821,6 +2829,7 @@ private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_HOME_RECENTS_VIEW_TYPE = "home_recents_view_type"
     private const val KEY_HOME_CLOCK_STYLE_INDEX = "home_clock_style_index"
+    private const val KEY_SEASONAL_HEADER_MODE = "seasonal_header_mode"
     private const val KEY_AUTO_PLAY_PASTED_LINKS = "auto_play_pasted_links"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
     private const val KEY_WEBDAV_URL = "webdav_url"
