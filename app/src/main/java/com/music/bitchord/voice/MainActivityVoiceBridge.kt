@@ -1112,10 +1112,248 @@ private fun dispatchVoiceCommand(
             finish(if (desired) "Voice clarity on" else "Voice clarity off")
         }
 
+        VoiceCommand.StopListening -> {
+            consumeResumeFlag(true)
+            speaker.stop()
+            recognizer.dismiss()
+        }
+
+        VoiceCommand.AnnounceUpNext -> {
+            finish(AuraVoiceExecutor.describeUpNext(activeController()))
+        }
+
+        VoiceCommand.AnnounceSongDetails -> {
+            val song = latestCurrentSong.value
+            if (song != null) {
+                val parts = buildList {
+                    add(song.title)
+                    if (song.artist.isNotBlank()) add("by ${song.artist}")
+                    if (!song.albumName.isNullOrBlank()) add("from ${song.albumName}")
+                }
+                finish(parts.joinToString(" "))
+            } else {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("No song playing.", isError = true)
+            }
+        }
+
+        VoiceCommand.PlayCurrentArtist -> {
+            val song = latestCurrentSong.value
+            val artistQuery = song?.artist?.split(",", "&")?.firstOrNull()?.trim().orEmpty()
+            if (artistQuery.isBlank()) {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("No song playing.", isError = true)
+            } else {
+                scope.launch {
+                    val artist = AuraCatalogResolver.findArtistSongs(artistQuery)
+                    if (artist != null) {
+                        playCollection(artist.songs, artist.title, shuffle = false)
+                    } else {
+                        consumeResumeFlag(true)
+                        recognizer.showFeedback("Couldn't find more songs by $artistQuery.", isError = true)
+                    }
+                }
+            }
+        }
+
+        VoiceCommand.PlayCurrentAlbum -> {
+            val song = latestCurrentSong.value
+            val albumQuery = song?.albumName?.takeIf { it.isNotBlank() }
+                ?: song?.let { "${it.title} ${it.artist}".trim() }.orEmpty()
+            if (albumQuery.isBlank()) {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("No song playing.", isError = true)
+            } else {
+                scope.launch {
+                    val album = AuraCatalogResolver.findAlbumTracks(albumQuery)
+                    if (album != null) {
+                        playCollection(album.songs, album.title, shuffle = false)
+                    } else {
+                        consumeResumeFlag(true)
+                        recognizer.showFeedback("Couldn't find that album.", isError = true)
+                    }
+                }
+            }
+        }
+
+        VoiceCommand.RemoveNextFromQueue -> finish(AuraVoiceExecutor.removeNextFromQueue(activeController()))
+        VoiceCommand.RemoveCurrentFromQueue -> finish(AuraVoiceExecutor.removeCurrentFromQueue(activeController()))
+
+        is VoiceCommand.SaveQueueAsPlaylist -> {
+            val c = activeController()
+            if (c == null || c.mediaItemCount == 0) {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("Queue is empty.", isError = true)
+            } else {
+                val songs = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
+                val saved = viewModel.saveQueueAsPlaylist(command.name, songs)
+                finish("Saved ${saved.songs.size} songs to ${saved.title}")
+            }
+        }
+
+        is VoiceCommand.CreatePlaylist -> {
+            val title = command.name.trim()
+            if (title.isBlank()) {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("Say a playlist name.", isError = true)
+            } else {
+                LocalPlaylistStore.savePlaylist(title = title, songs = emptyList())
+                finish("Created playlist $title")
+            }
+        }
+
+        VoiceCommand.DeleteCurrentDownload -> {
+            val song = latestCurrentSong.value
+            if (song == null) {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("No song playing.", isError = true)
+            } else {
+                scope.launch {
+                    val ok = Downloads.delete(appContext, song.videoId)
+                    if (ok) finish("Deleted download for ${song.title}")
+                    else finish("${song.title} is not downloaded")
+                }
+            }
+        }
+
+        is VoiceCommand.SetBassBoost -> finish(AuraVoiceExecutor.applyBassBoost(command.enabled))
+        is VoiceCommand.SetPlaybackPresetMode -> finish(AuraVoiceExecutor.applyPlaybackPresetMode(command.mode))
+        is VoiceCommand.SetDataQuality -> finish(AuraVoiceExecutor.applyDataQuality(command.quality))
+
         is VoiceCommand.SetSpatialAudio -> finish(AuraVoiceExecutor.applySpatialAudio(command.enabled))
         is VoiceCommand.SetEqualizerPreset -> finish(AuraVoiceExecutor.applyEqualizerPreset(command.preset))
         is VoiceCommand.SetPlaybackSpeed -> finish(AuraVoiceExecutor.applyPlaybackSpeed(command.speed))
-        is VoiceCommand.AdjustVolume -> finish(AuraVoiceExecutor.applyVolume(appContext, command.percent, command.deltaSteps))
+        is VoiceCommand.SeekToPercent -> {
+            scope.launch {
+                val c = ensureLiveController()
+                if (c != null && c.duration > 0L) {
+                    val targetMs = (c.duration * (command.percent.coerceIn(0, 100) / 100f)).toLong()
+                    c.seekTo(targetMs)
+                    finish("Jumped to ${command.percent}%")
+                } else {
+                    consumeResumeFlag(true)
+                    recognizer.showFeedback("No song playing.", isError = true)
+                }
+            }
+        }
+        is VoiceCommand.SeekToTime -> {
+            scope.launch {
+                val c = ensureLiveController()
+                if (c != null && c.mediaItemCount > 0) {
+                    val maxMs = c.duration.takeIf { it > 0L } ?: command.positionMs
+                    val targetMs = command.positionMs.coerceIn(0L, maxMs)
+                    c.seekTo(targetMs)
+                    val m = (targetMs / 60_000L)
+                    val s = (targetMs / 1_000L) % 60L
+                    finish("Jumped to $m:${s.toString().padStart(2, '0')}")
+                } else {
+                    consumeResumeFlag(true)
+                    recognizer.showFeedback("No song playing.", isError = true)
+                }
+            }
+        }
+        VoiceCommand.CheckTimeRemaining -> {
+            val c = activeController()
+            if (c != null && c.duration > 0L) {
+                val remMs = (c.duration - c.currentPosition).coerceAtLeast(0L)
+                val m = remMs / 60_000L
+                val s = (remMs / 1_000L) % 60L
+                finish(if (m > 0) "$m minutes $s seconds left" else "$s seconds left")
+            } else {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("No song playing.", isError = true)
+            }
+        }
+        is VoiceCommand.SetLyricsTranslation -> {
+            val desired = command.enabled ?: !com.music.bitchord.data.settings.AppSettings.bilingualLyrics.value
+            com.music.bitchord.data.settings.AppSettings.setBilingualLyrics(desired)
+            finish(if (desired) "Lyrics translation on" else "Lyrics translation off")
+        }
+        is VoiceCommand.SetAutoplay -> {
+            val desired = command.enabled ?: !com.music.bitchord.data.settings.AppSettings.autoplay.value
+            com.music.bitchord.data.settings.AppSettings.setAutoplay(desired)
+            finish(if (desired) "Autoplay on" else "Autoplay off")
+        }
+        is VoiceCommand.SetNothingOsTheme -> {
+            com.music.bitchord.data.settings.AppSettings.setNothingOsMode(command.enabled)
+            finish(if (command.enabled) "Nothing OS theme on" else "Default theme on")
+        }
+        is VoiceCommand.SetThemeAppearance -> {
+            val mode = when (command.mode) {
+                "LIGHT" -> com.music.bitchord.data.settings.ThemeMode.LIGHT
+                "SYSTEM" -> com.music.bitchord.data.settings.ThemeMode.SYSTEM
+                else -> com.music.bitchord.data.settings.ThemeMode.DARK
+            }
+            com.music.bitchord.data.settings.AppSettings.setThemeMode(mode)
+            finish("${mode.label} theme")
+        }
+        is VoiceCommand.SetCrossfade -> {
+            val secs = command.seconds.coerceIn(0, 12)
+            com.music.bitchord.data.settings.AppSettings.setCrossfadeSeconds(secs)
+            finish(if (secs == 0) "Crossfade off" else "Crossfade ${secs}s")
+        }
+        is VoiceCommand.SetLiquidGlass -> {
+            com.music.bitchord.data.settings.AppSettings.setLiquidGlass(command.enabled)
+            finish(if (command.enabled) "Liquid glass on" else "Liquid glass off")
+        }
+        is VoiceCommand.SetVideoMode -> {
+            com.music.bitchord.data.settings.AppSettings.setUserPrefersVideoMode(command.enabled)
+            finish(if (command.enabled) "Video mode on" else "Audio only mode")
+        }
+        is VoiceCommand.SetHiResAudioOverVideo -> {
+            com.music.bitchord.data.settings.AppSettings.setHiResAudioOverVideo(command.enabled)
+            finish(if (command.enabled) "Hi-Res studio audio on" else "Standard audio")
+        }
+        is VoiceCommand.SetPerformanceMode -> {
+            com.music.bitchord.data.settings.AppSettings.setHighPerformanceMode(command.enabled)
+            com.music.bitchord.data.settings.AppSettings.setReduceAnimation(command.enabled)
+            finish(if (command.enabled) "Smooth battery saver on" else "Full visuals restored")
+        }
+        VoiceCommand.ShareCurrentSong -> {
+            val song = latestCurrentSong.value
+            if (song != null) {
+                val url = "https://auramusic-web-psi.vercel.app/watch?v=${song.videoId}"
+                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, "Listening to ${song.title} by ${song.artist} on AuraMusic: $url")
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching {
+                    appContext.startActivity(android.content.Intent.createChooser(shareIntent, "Share Song").apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                }
+                finish("Sharing ${song.title}", dismissImmediately = true)
+            } else {
+                consumeResumeFlag(true)
+                recognizer.showFeedback("No song playing.", isError = true)
+            }
+        }
+        VoiceCommand.ShowVoiceHelp -> {
+            finish("Try: play song, skip 30 seconds, jump to 80%, queue open, translate lyrics, crossfade 6 seconds, audio only, share song, or quit app")
+        }
+        is VoiceCommand.AdjustVolume -> {
+            // Destroy SpeechRecognizer immediately (releases Google SODA) and resume player before calling AudioManager.
+            recognizer.dismiss()
+            consumeResumeFlag(true)
+            scope.launch {
+                delay(420L)
+                val msg = AuraVoiceExecutor.applyVolume(
+                    context = com.music.bitchord.MainActivity.activeActivity() ?: appContext,
+                    percent = command.percent,
+                    deltaSteps = command.deltaSteps,
+                    deltaPercent = command.deltaPercent,
+                    unmute = command.unmute,
+                    controller = activeController(),
+                )
+                val isMute = command.percent == 0 || msg.contains("Muted", ignoreCase = true)
+                if (allowTts && !isMute && msg.isNotBlank()) {
+                    speaker.speak(msg)
+                }
+                recognizer.showFeedback(msg, isError = false)
+            }
+        }
+        VoiceCommand.QuitApp -> finish(AuraVoiceExecutor.quitApp(appContext, latestController.value), shouldResume = false, dismissImmediately = true)
 
         VoiceCommand.OpenEqualizer -> {
             latestOpenEq.value()

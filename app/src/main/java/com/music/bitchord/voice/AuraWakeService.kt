@@ -23,6 +23,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.PlaybackService
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueSource
@@ -299,12 +300,150 @@ class AuraWakeService : Service() {
                 val msg = AuraVoiceExecutor.executeSleepTimerCommand(applicationContext, cmd).orEmpty()
                 confirm(msg)
             }
+            VoiceCommand.StopListening -> confirm("Listening paused", resume = true, speak = false)
+            VoiceCommand.AnnounceUpNext -> confirm(AuraVoiceExecutor.describeUpNext(c))
+            VoiceCommand.AnnounceSongDetails -> {
+                val meta = c?.currentMediaItem?.mediaMetadata
+                val title = meta?.title?.toString().orEmpty()
+                val artist = meta?.artist?.toString().orEmpty()
+                val album = meta?.albumTitle?.toString().orEmpty()
+                if (title.isNotBlank()) {
+                    val parts = buildList {
+                        add(title)
+                        if (artist.isNotBlank()) add("by $artist")
+                        if (album.isNotBlank()) add("from $album")
+                    }
+                    confirm(parts.joinToString(" "))
+                } else {
+                    confirm("Nothing is playing")
+                }
+            }
+            VoiceCommand.PlayCurrentArtist -> {
+                val artistQuery = c?.currentMediaItem?.mediaMetadata?.artist?.toString()
+                    ?.split(",", "&")?.firstOrNull()?.trim().orEmpty()
+                val match = if (artistQuery.isNotBlank()) AuraCatalogResolver.findArtistSongs(artistQuery) else null
+                playHeadlessCollection(match?.songs.orEmpty(), match?.title ?: artistQuery, false)
+            }
+            VoiceCommand.PlayCurrentAlbum -> {
+                val meta = c?.currentMediaItem?.mediaMetadata
+                val albumQuery = meta?.albumTitle?.toString()?.takeIf { it.isNotBlank() }
+                    ?: listOfNotNull(meta?.title?.toString(), meta?.artist?.toString()).joinToString(" ").trim()
+                val match = if (albumQuery.isNotBlank()) AuraCatalogResolver.findAlbumTracks(albumQuery) else null
+                playHeadlessCollection(match?.songs.orEmpty(), match?.title ?: albumQuery, false)
+            }
+            VoiceCommand.RemoveNextFromQueue -> confirm(AuraVoiceExecutor.removeNextFromQueue(c))
+            VoiceCommand.RemoveCurrentFromQueue -> confirm(AuraVoiceExecutor.removeCurrentFromQueue(c))
+            is VoiceCommand.SaveQueueAsPlaylist -> {
+                if (c != null && c.mediaItemCount > 0) {
+                    val songs = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
+                    val saved = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(
+                        title = cmd.name,
+                        songs = songs.distinctBy { it.videoId },
+                    )
+                    confirm("Saved ${saved.songs.size} songs to ${saved.title}")
+                } else {
+                    confirm("Queue is empty")
+                }
+            }
+            is VoiceCommand.CreatePlaylist -> {
+                com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(title = cmd.name, songs = emptyList())
+                confirm("Created playlist ${cmd.name}")
+            }
+            VoiceCommand.DeleteCurrentDownload -> {
+                val videoId = c?.currentMediaItem?.mediaId
+                val title = c?.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                if (!videoId.isNullOrBlank()) {
+                    val deleted = Downloads.delete(applicationContext, videoId)
+                    confirm(if (deleted) "Deleted download for $title" else "Not downloaded")
+                } else {
+                    confirm("Nothing is playing")
+                }
+            }
+            is VoiceCommand.SetBassBoost -> confirm(AuraVoiceExecutor.applyBassBoost(cmd.enabled))
+            is VoiceCommand.SetPlaybackPresetMode -> confirm(AuraVoiceExecutor.applyPlaybackPresetMode(cmd.mode))
+            is VoiceCommand.SetDataQuality -> confirm(AuraVoiceExecutor.applyDataQuality(cmd.quality))
             is VoiceCommand.SetSpatialAudio -> confirm(AuraVoiceExecutor.applySpatialAudio(cmd.enabled))
             is VoiceCommand.SetEqualizerPreset -> confirm(AuraVoiceExecutor.applyEqualizerPreset(cmd.preset))
             is VoiceCommand.SetPlaybackSpeed -> confirm(AuraVoiceExecutor.applyPlaybackSpeed(cmd.speed))
+            is VoiceCommand.SeekToPercent -> {
+                if (c != null && c.duration > 0L) {
+                    val targetMs = (c.duration * (cmd.percent.coerceIn(0, 100) / 100f)).toLong()
+                    c.seekTo(targetMs)
+                    confirm("Jumped to ${cmd.percent}%")
+                } else {
+                    confirm("No song playing")
+                }
+            }
+            is VoiceCommand.SeekToTime -> {
+                if (c != null && c.mediaItemCount > 0) {
+                    val maxMs = c.duration.takeIf { it > 0L } ?: cmd.positionMs
+                    c.seekTo(cmd.positionMs.coerceIn(0L, maxMs))
+                    confirm("Jumped")
+                } else {
+                    confirm("No song playing")
+                }
+            }
+            VoiceCommand.CheckTimeRemaining -> {
+                if (c != null && c.duration > 0L) {
+                    val remMs = (c.duration - c.currentPosition).coerceAtLeast(0L)
+                    val m = remMs / 60_000L
+                    val s = (remMs / 1_000L) % 60L
+                    confirm(if (m > 0) "$m minutes $s seconds left" else "$s seconds left")
+                } else {
+                    confirm("No song playing")
+                }
+            }
+            is VoiceCommand.SetLyricsTranslation -> {
+                val desired = cmd.enabled ?: !AppSettings.bilingualLyrics.value
+                AppSettings.setBilingualLyrics(desired)
+                confirm(if (desired) "Lyrics translation on" else "Lyrics translation off")
+            }
+            is VoiceCommand.SetAutoplay -> {
+                val desired = cmd.enabled ?: !AppSettings.autoplay.value
+                AppSettings.setAutoplay(desired)
+                confirm(if (desired) "Autoplay on" else "Autoplay off")
+            }
+            is VoiceCommand.SetNothingOsTheme -> {
+                AppSettings.setNothingOsMode(cmd.enabled)
+                confirm(if (cmd.enabled) "Nothing OS theme on" else "Default theme on")
+            }
+            is VoiceCommand.SetThemeAppearance -> {
+                val mode = when (cmd.mode) {
+                    "LIGHT" -> com.music.bitchord.data.settings.ThemeMode.LIGHT
+                    "SYSTEM" -> com.music.bitchord.data.settings.ThemeMode.SYSTEM
+                    else -> com.music.bitchord.data.settings.ThemeMode.DARK
+                }
+                AppSettings.setThemeMode(mode)
+                confirm("${mode.label} theme")
+            }
+            is VoiceCommand.SetCrossfade -> {
+                val secs = cmd.seconds.coerceIn(0, 12)
+                AppSettings.setCrossfadeSeconds(secs)
+                confirm(if (secs == 0) "Crossfade off" else "Crossfade ${secs}s")
+            }
+            is VoiceCommand.SetLiquidGlass -> {
+                AppSettings.setLiquidGlass(cmd.enabled)
+                confirm(if (cmd.enabled) "Liquid glass on" else "Liquid glass off")
+            }
+            is VoiceCommand.SetVideoMode -> {
+                AppSettings.setUserPrefersVideoMode(cmd.enabled)
+                confirm(if (cmd.enabled) "Video mode on" else "Audio only mode")
+            }
+            is VoiceCommand.SetHiResAudioOverVideo -> {
+                AppSettings.setHiResAudioOverVideo(cmd.enabled)
+                confirm(if (cmd.enabled) "Hi-Res studio audio on" else "Standard audio")
+            }
+            is VoiceCommand.SetPerformanceMode -> {
+                AppSettings.setHighPerformanceMode(cmd.enabled)
+                AppSettings.setReduceAnimation(cmd.enabled)
+                confirm(if (cmd.enabled) "Smooth battery saver on" else "Full visuals restored")
+            }
+            VoiceCommand.ShareCurrentSong -> confirm("Open AuraMusic to share the current song")
+            VoiceCommand.ShowVoiceHelp -> confirm("Try play, skip 30 seconds, crossfade 6 seconds, audio only, or quit app")
             is VoiceCommand.AdjustVolume -> confirm(
-                AuraVoiceExecutor.applyVolume(applicationContext, cmd.percent, cmd.deltaSteps),
+                AuraVoiceExecutor.applyVolume(applicationContext, cmd.percent, cmd.deltaSteps, cmd.deltaPercent, cmd.unmute, controller = c),
             )
+            VoiceCommand.QuitApp -> confirm(AuraVoiceExecutor.quitApp(applicationContext, c))
             is VoiceCommand.LikeCurrentSong -> {
                 if (c != null && c.mediaItemCount > 0) {
                     AuraVoiceExecutor.toggleFavoriteFromController(c)

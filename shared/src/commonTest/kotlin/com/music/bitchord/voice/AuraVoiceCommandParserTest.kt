@@ -108,7 +108,7 @@ class AuraVoiceCommandParserTest {
         assertEquals(VoiceCommand.SetPlaybackSpeed(1.25f), AuraVoiceCommandParser.parse("set speed to 1.25x"))
         assertEquals(VoiceCommand.SetPlaybackSpeed(1.0f), AuraVoiceCommandParser.parse("normal speed"))
         assertEquals(VoiceCommand.AdjustVolume(percent = 60), AuraVoiceCommandParser.parse("set volume to 60%"))
-        assertEquals(VoiceCommand.AdjustVolume(deltaSteps = 2), AuraVoiceCommandParser.parse("volume up"))
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = 10), AuraVoiceCommandParser.parse("volume up"))
     }
 
     @Test
@@ -273,5 +273,94 @@ class AuraVoiceCommandParserTest {
             VoiceCommand.OpenMilestoneStone("anthem"),
             AuraVoiceCommandParser.parse("open my top anthem card"),
         )
+    }
+
+    @Test
+    fun parsesTenPercentVolumeStepsUnmuteAndQuitApp() {
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = -10), AuraVoiceCommandParser.parse("reduce volume"))
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = -10), AuraVoiceCommandParser.parse("decrease volume"))
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = 10), AuraVoiceCommandParser.parse("increase volume"))
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = 10), AuraVoiceCommandParser.parse("raise volume"))
+        assertEquals(VoiceCommand.AdjustVolume(percent = 50), AuraVoiceCommandParser.parse("volume half"))
+        assertEquals(VoiceCommand.AdjustVolume(unmute = true), AuraVoiceCommandParser.parse("unmute"))
+        assertEquals(VoiceCommand.QuitApp, AuraVoiceCommandParser.parse("quit the app"))
+        assertEquals(VoiceCommand.QuitApp, AuraVoiceCommandParser.parse("close app"))
+        assertEquals(VoiceCommand.QuitApp, AuraVoiceCommandParser.parse("shutdown the app"))
+    }
+
+    @Test
+    fun parsesEverydayAndIndianEnglishPhrasing() {
+        assertEquals(VoiceCommand.SeekRelative(30_000L), AuraVoiceCommandParser.parse("skip song 30 seconds"))
+        assertEquals(VoiceCommand.SeekRelative(15_000L), AuraVoiceCommandParser.parse("go front 15 seconds"))
+        assertEquals(VoiceCommand.SeekRelative(20_000L), AuraVoiceCommandParser.parse("move 20 seconds"))
+        assertEquals(VoiceCommand.SeekRelative(-10_000L), AuraVoiceCommandParser.parse("back 10 seconds"))
+        assertEquals(VoiceCommand.SeekRelative(-15_000L), AuraVoiceCommandParser.parse("reverse 15 seconds"))
+        assertEquals(VoiceCommand.Restart, AuraVoiceCommandParser.parse("play song again"))
+        assertEquals(VoiceCommand.Restart, AuraVoiceCommandParser.parse("from starting"))
+        assertEquals(VoiceCommand.Restart, AuraVoiceCommandParser.parse("once more"))
+        assertEquals(
+            VoiceCommand.NavigateTo(VoiceCommand.VoiceDestination.QUEUE),
+            AuraVoiceCommandParser.parse("queue open"),
+        )
+        assertEquals(
+            VoiceCommand.NavigateTo(VoiceCommand.VoiceDestination.QUEUE),
+            AuraVoiceCommandParser.parse("show next songs"),
+        )
+        assertEquals(
+            VoiceCommand.NavigateTo(VoiceCommand.VoiceDestination.LYRICS),
+            AuraVoiceCommandParser.parse("lyrics open"),
+        )
+        assertEquals(VoiceCommand.Next, AuraVoiceCommandParser.parse("song change"))
+        assertEquals(VoiceCommand.Pause, AuraVoiceCommandParser.parse("song stop"))
+        assertEquals(VoiceCommand.SeekToPercent(50), AuraVoiceCommandParser.parse("skip to half"))
+        assertEquals(VoiceCommand.SeekToPercent(80), AuraVoiceCommandParser.parse("jump to 80%"))
+        assertEquals(VoiceCommand.SeekToTime(90_000L), AuraVoiceCommandParser.parse("skip to 1:30"))
+        assertEquals(VoiceCommand.CheckTimeRemaining, AuraVoiceCommandParser.parse("how much time left"))
+        assertEquals(VoiceCommand.SetLyricsTranslation(true), AuraVoiceCommandParser.parse("translate lyrics"))
+        assertEquals(VoiceCommand.SetAutoplay(false), AuraVoiceCommandParser.parse("autoplay off"))
+        assertEquals(VoiceCommand.SetNothingOsTheme(true), AuraVoiceCommandParser.parse("nothing mode"))
+        assertEquals(VoiceCommand.SetCrossfade(6), AuraVoiceCommandParser.parse("crossfade on"))
+        assertEquals(VoiceCommand.SetCrossfade(8), AuraVoiceCommandParser.parse("set crossfade to 8 seconds"))
+        assertEquals(VoiceCommand.SetThemeAppearance("DARK"), AuraVoiceCommandParser.parse("dark mode"))
+        assertEquals(VoiceCommand.SetLiquidGlass(false), AuraVoiceCommandParser.parse("glass mode off"))
+        assertEquals(VoiceCommand.SetVideoMode(false), AuraVoiceCommandParser.parse("audio only"))
+        assertEquals(VoiceCommand.SetHiResAudioOverVideo(true), AuraVoiceCommandParser.parse("hi res audio"))
+        assertEquals(VoiceCommand.SetPerformanceMode(true), AuraVoiceCommandParser.parse("battery saver"))
+        assertEquals(VoiceCommand.ShareCurrentSong, AuraVoiceCommandParser.parse("share this song"))
+        assertEquals(VoiceCommand.ShowVoiceHelp, AuraVoiceCommandParser.parse("what can you do"))
+        // Telugu-English & Hinglish everyday phrasing
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = 10), AuraVoiceCommandParser.parse("sound penchu"))
+        assertEquals(VoiceCommand.AdjustVolume(deltaPercent = -10), AuraVoiceCommandParser.parse("awaaz kam karo"))
+        assertEquals(VoiceCommand.Next, AuraVoiceCommandParser.parse("song marchu"))
+        assertEquals(VoiceCommand.Pause, AuraVoiceCommandParser.parse("band karo"))
+        assertEquals(VoiceCommand.Restart, AuraVoiceCommandParser.parse("malli play chey"))
+        assertEquals(VoiceCommand.QuitApp, AuraVoiceCommandParser.parse("app band karo"))
+    }
+
+    @Test
+    fun parsesQueueInfoArtistAlbumBassPresetsAndDataQuality() {
+        assertEquals(VoiceCommand.AnnounceUpNext, AuraVoiceCommandParser.parse("what's next"))
+        assertEquals(VoiceCommand.AnnounceUpNext, AuraVoiceCommandParser.parse("next 3 songs"))
+        assertEquals(VoiceCommand.AnnounceSongDetails, AuraVoiceCommandParser.parse("who sings this"))
+        assertEquals(VoiceCommand.AnnounceSongDetails, AuraVoiceCommandParser.parse("which movie is this"))
+        assertEquals(VoiceCommand.AnnounceSongDetails, AuraVoiceCommandParser.parse("ee paata evaru"))
+        assertEquals(VoiceCommand.PlayCurrentArtist, AuraVoiceCommandParser.parse("more from this artist"))
+        assertEquals(VoiceCommand.PlayCurrentAlbum, AuraVoiceCommandParser.parse("play this album"))
+        assertEquals(VoiceCommand.RemoveNextFromQueue, AuraVoiceCommandParser.parse("remove next song"))
+        assertEquals(VoiceCommand.RemoveCurrentFromQueue, AuraVoiceCommandParser.parse("remove this song from queue"))
+        assertEquals(VoiceCommand.SaveQueueAsPlaylist("Road Trip"), AuraVoiceCommandParser.parse("save queue as playlist Road Trip"))
+        assertEquals(VoiceCommand.CreatePlaylist("Late Night"), AuraVoiceCommandParser.parse("create playlist Late Night"))
+        assertEquals(VoiceCommand.DeleteCurrentDownload, AuraVoiceCommandParser.parse("delete this download"))
+        assertEquals(VoiceCommand.SetBassBoost(true), AuraVoiceCommandParser.parse("bass boost on"))
+        assertEquals(VoiceCommand.SetBassBoost(true), AuraVoiceCommandParser.parse("more bass"))
+        assertEquals(VoiceCommand.SetBassBoost(false), AuraVoiceCommandParser.parse("bass boost off"))
+        assertEquals(VoiceCommand.SetBassBoost(false), AuraVoiceCommandParser.parse("bass tagginchu"))
+        assertEquals(VoiceCommand.SetPlaybackPresetMode("SLOWED_REVERB"), AuraVoiceCommandParser.parse("slowed reverb"))
+        assertEquals(VoiceCommand.SetPlaybackPresetMode("NIGHTCORE"), AuraVoiceCommandParser.parse("nightcore"))
+        assertEquals(VoiceCommand.SetPlaybackPresetMode("NORMAL"), AuraVoiceCommandParser.parse("normal playback"))
+        assertEquals(VoiceCommand.SetDataQuality("STANDARD"), AuraVoiceCommandParser.parse("data saver"))
+        assertEquals(VoiceCommand.SetDataQuality("HIGH"), AuraVoiceCommandParser.parse("high quality"))
+        assertEquals(VoiceCommand.SetDataQuality("LOSSLESS"), AuraVoiceCommandParser.parse("lossless quality"))
+        assertEquals(VoiceCommand.StopListening, AuraVoiceCommandParser.parse("stop listening"))
     }
 }
